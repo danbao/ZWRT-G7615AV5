@@ -283,6 +283,7 @@ jobs:
         if: ${{ inputs.publish_release != false }}
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           TAG="v$(date -u +%Y.%m.%d)-${UPSTREAM_SHA}"
           NOTES=$(cat <<EOF
