@@ -108,9 +108,13 @@ SUMMARY: PASS=9  FAIL=0  SKIP=0  TOTAL=9
   rm -f /etc/board.json && /bin/board_detect /etc/board.json && /sbin/wifi config
   uci set dhcp.lan.dhcpv4='server' && uci commit dhcp && /etc/init.d/dnsmasq restart
   ```
-- **自行在 WSL Debian 从源码复现编译**：
-  - 精简版：`wsl -d Debian -u root -- bash /mnt/c/.../scripts/wsl_build_g7615av5.sh`
-  - 高大全版：`wsl -d Debian -u root -- bash /mnt/c/.../scripts/wsl_build_g7615av5_full.sh`
+- **自行在 WSL 从源码复现编译**（与 GitHub Actions 同一套流程，Debian / Ubuntu 发行版均可；clone 下来即可直接用）：在仓库根目录打开 PowerShell 执行
+  ```powershell
+  wsl -u root -- bash scripts/wsl_build_g7615av5.sh        # 精简版 + 阶段 1 过渡 initramfs → firmware\lite\
+  wsl -u root -- bash scripts/wsl_build_g7615av5_full.sh   # 高大全版 (iStore)            → firmware\full\
+  ```
+  脚本会自动安装编译依赖、拉取上游 `fxfall/ZWRT@next` 到 WSL 内的 `~/zwrt-build`，并自动切换到 WSL 普通用户编译（以 root 启动只是为了 apt 安装依赖），编译完成后把固件和 `sha256sums` 写回仓库的 `firmware\` 目录，日志在仓库根目录 `build_*.log`。首次编译要下载大量源码并构建工具链，耗时较长，请预留充足磁盘空间（建议 50 GB 以上）。装有多个 WSL 发行版时加 `-d Debian` 指定。
+  > 可选环境变量：`ZWRT_SRC`（改用你本地修改过的 ZWRT 源码树）、`BUILD_DIR`、`BUILD_USER`、`JOBS`、`SKIP_DEPS=1`，详见 `scripts/wsl_build_common.sh` 开头注释。例如：`wsl -u root -- env ZWRT_SRC=/mnt/c/src/ZWRT bash scripts/wsl_build_g7615av5_full.sh`
 - **极端情况 TTL 救回原厂**（3.3V USB-TTL，`115200 8N1`，严禁接 VCC，中断进 U-Boot）：
   ```text
   setenv bootcmd 'zxboot'

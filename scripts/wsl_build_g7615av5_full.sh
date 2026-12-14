@@ -1,23 +1,19 @@
 #!/usr/bin/env bash
+# Build ZWRT for ZTE ZXHN G7615AV5 from source: Full edition (iStore + full package set).
+# Same recipe as the "Build Stage 2" step of .github/workflows/build-zwrt-g7615av5.yml.
+# Only sysupgrade.bin is built; Stage 1 flashing uses the Lite transit initramfs.itb.
+#
+# Usage (PowerShell, in the folder where you cloned this repo):
+#   wsl -u root -- bash scripts/wsl_build_g7615av5_full.sh
+# Root is only used to apt-install build dependencies; compiling runs as your normal WSL user.
+# Results go to firmware/full/. Options (ZWRT_SRC, BUILD_DIR, ...): see wsl_build_common.sh.
 set -euo pipefail
-export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-LOG="/mnt/c/Users/YuanChu/ZWRT-G7615AV5/build_g7615av5_full.log"
-mkdir -p /mnt/c/Users/YuanChu/ZWRT-G7615AV5/firmware/full
+. "$(dirname "${BASH_SOURCE[0]}")/wsl_build_common.sh"
 
-echo "=== [1/4] Syncing fixed ZWRT base files & adding iStoreOS extra feeds ===" | tee "$LOG"
-su - yuanchu -c '
-  set -euo pipefail
-  export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-  cd ~/zwrt-build
+build_full() {
+  cd "$BUILD_DIR"
 
-  # Sync our board.json race fix from local ZWRT repo
-  cp -v /mnt/c/Users/YuanChu/ZWRT/package/base-files/files/bin/board_detect package/base-files/files/bin/board_detect
-  cp -v /mnt/c/Users/YuanChu/ZWRT/package/base-files/files/etc/init.d/boot package/base-files/files/etc/init.d/boot
-  cp -v /mnt/c/Users/YuanChu/ZWRT/package/base-files/files/lib/preinit/82_config_generate package/base-files/files/lib/preinit/82_config_generate
-  cp -v /mnt/c/Users/YuanChu/ZWRT/package/network/config/wifi-scripts/files/usr/share/hostap/wifi-detect.uc package/network/config/wifi-scripts/files/usr/share/hostap/wifi-detect.uc
-  cp -v /mnt/c/Users/YuanChu/ZWRT/package/network/config/wifi-scripts/files/usr/share/ucode/wifi/utils.uc package/network/config/wifi-scripts/files/usr/share/ucode/wifi/utils.uc
-
-  # Fix Linux 7.3.8 kmod-fs-netfs / kmod-fs-cifs packaging
+  echo "[*] Fixing Linux 7.3.8 kmod-fs-netfs / kmod-fs-cifs packaging"
   python3 - <<'PY'
 from pathlib import Path
 p = Path("package/kernel/linux/modules/fs.mk")
@@ -29,9 +25,9 @@ s = s.replace("AUTOLOAD:=$(if $(K618),,$(call AutoLoad,28,netfs))", "AUTOLOAD:=$
 p.write_text(s)
 PY
 
-  # Restore clean feeds.conf.default then append iStoreOS extension feeds
-  cp -f /mnt/c/Users/YuanChu/ZWRT/feeds.conf.default feeds.conf.default
-  cat >> feeds.conf.default <<EOF
+  echo "[*] Adding iStoreOS extension feeds"
+  if ! grep -q '^src-git store ' feeds.conf.default; then
+    cat >> feeds.conf.default <<'EOF'
 src-git store https://github.com/linkease/istore.git;main
 src-git third https://github.com/jjm2473/openwrt-third.git;main
 src-git diskman https://github.com/jjm2473/luci-app-diskman.git;dev
@@ -39,18 +35,19 @@ src-git linkease_nas https://github.com/linkease/nas-packages.git;master
 src-git linkease_nas_luci https://github.com/linkease/nas-packages-luci.git;main
 src-git third_party https://github.com/linkease/istore-packages.git;main
 EOF
-
-  echo "=== [2/4] Updating & installing feeds ==="
+  fi
+  echo "[*] Updating & installing feeds"
   ./scripts/feeds update -a
   ./scripts/feeds install -a
 
-  echo "=== [3/4] Configuring zte_g7615av5 Full (高大全 + iStore) ==="
-  cat > .config <<EOF
+  echo "[*] Configuring zte_g7615av5 Full (iStore)"
+  cat > .config <<'EOF'
 CONFIG_TARGET_zte=y
 CONFIG_TARGET_zte_zx279133=y
 CONFIG_TARGET_zte_zx279133_DEVICE_zte_g7615av5=y
 # Use Lite transit initramfs.itb for Stage 1; Full only builds sysupgrade.bin
 # CONFIG_TARGET_ROOTFS_INITRAMFS is not set
+CONFIG_CCACHE=y
 
 # iStoreOS core & theme (xz-utils required by luci-app-store; QuickStart omitted due to incompatibility)
 CONFIG_PACKAGE_xz-utils=y
@@ -120,14 +117,18 @@ CONFIG_PACKAGE_lsblk=y
 CONFIG_PACKAGE_blkid=y
 EOF
   make defconfig
+  rm -f "$ZWRT_OUT_SUBDIR"/*g7615av5*
 
-  echo "=== [4/4] Downloading & building Full edition (-j$(nproc)) ==="
-  make download -j"$(nproc)"
-  make -j"$(nproc)"
+  echo "[*] Downloading sources & building (-j$JOBS)"
+  make download -j"$JOBS"
+  (set +o pipefail; yes "" | make target/linux/compile -j"$JOBS") || make target/linux/compile -j"$JOBS" < /dev/null
+  make -j"$JOBS" < /dev/null
+}
 
-  cp -v bin/targets/zte/zx279133/*g7615av5*squashfs-sysupgrade.bin /mnt/c/Users/YuanChu/ZWRT-G7615AV5/firmware/full/
-  cp -v bin/targets/zte/zx279133/*g7615av5*.manifest /mnt/c/Users/YuanChu/ZWRT-G7615AV5/firmware/full/
-  cp -v bin/targets/zte/zx279133/sha256sums /mnt/c/Users/YuanChu/ZWRT-G7615AV5/firmware/full/ 2>/dev/null || true
-' >> "$LOG" 2>&1
-echo "=== FULL BUILD COMPLETE ===" | tee -a "$LOG"
-ls -lh /mnt/c/Users/YuanChu/ZWRT-G7615AV5/firmware/full/ | tee -a "$LOG"
+collect_full() {
+  zwrt_collect full '*g7615av5*squashfs-sysupgrade.bin' zwrt-zte-zx279133-zte_g7615av5-squashfs-sysupgrade.bin
+  zwrt_collect full '*g7615av5*.manifest'               zwrt-zte-zx279133-zte_g7615av5.manifest
+  zwrt_finish_collect full
+}
+
+zwrt_main build_g7615av5_full.log build_full collect_full
