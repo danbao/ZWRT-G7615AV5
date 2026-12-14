@@ -74,7 +74,13 @@ netsh interface ip set address "以太网 2" static 192.168.1.100 255.255.255.0 
 | 出厂批次 | 原厂软件版本（主 / 备） | 出厂运行槽位 | 开 Telnet 方式 | 刷机与验收状态 | 备注 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **2024.09** | `V3.0.6P3N3` / `V3.0.6P2N8` | `rootfs1` (`mtdblock12`) | `zteOnu` V3（80 端口，免改 MAC 可开） | ✅ **完全兼容**<br>高大全版 `9/9 PASS` | 实测 `mtd8` 含 `0xfc0000` 出厂坏块，脚本自动避让至 `0xfe0000` 并以双目标 `bootcmd` 一次刷通；首启 DHCP / iStore 正常 |
-| **2025.03** | `V3.0.6P3N4` / `V3.0.6P3N4` | `rootfs2` (`mtdblock13`) | `zteOnu` V3（80 端口） | ✅ **完全兼容**<br>高大全版 `9/9 PASS` | 直接写入空闲 `mtd7` 一次刷通；首启 DHCP / iStore 正常，2.5G 口（`lan1`）5/5 热插拔秒连 |
+| **2025.03** | `V3.0.6P3N4` / `V3.0.6P3N4` | `rootfs2` (`mtdblock13`)<br>或 `rootfs1` (`mtdblock12`)，因机而异 | `zteOnu` V3（80 端口） | ✅ **完全兼容**<br>高大全版 `9/9 PASS`（2 台） | 运行于 `rootfs2` 的机器直接写入空闲 `mtd7`，运行于 `rootfs1` 的机器自动改写空闲 `mtd8`，均一次刷通；首启 DHCP / iStore 正常，2.5G 口（`lan1`）5/5 热插拔秒连 |
+
+### 已实机验证的在线升级（ZWRT → 新版 ZWRT）
+
+| 固件版本 | 升级方式 | 验证机器 | 验收状态 |
+| :--- | :--- | :--- | :--- |
+| [`v2026.12.14-acfe6cb`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.14-acfe6cb) 高大全版 | 在已刷 ZWRT（`r38613-272deb42d7`）上执行 `sysupgrade`，**保留配置** | 2 台 2025.03 批次（`rootfs1` / `rootfs2` 各 1 台） | ✅ 2/2 台 `zwrt-ppu-selftest --quick` **9/9 PASS**；原配置（含关闭的 LAN DHCP）保留，iStore / NPU 行为审计 / Lumen / automount / autosamba 正常 |
 
 *(欢迎其他出厂批次或地区版本用户测试后提交 Issue / PR 补充兼容性记录。)*
 
