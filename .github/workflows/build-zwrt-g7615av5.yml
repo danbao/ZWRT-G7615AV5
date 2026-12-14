@@ -223,6 +223,8 @@ jobs:
           CONFIG_PACKAGE_luci-i18n-wol-zh-cn=y
           CONFIG_PACKAGE_luci-app-usteer=y
           CONFIG_PACKAGE_luci-i18n-usteer-zh-cn=y
+          CONFIG_PACKAGE_luci-app-zte-audit=y
+          CONFIG_PACKAGE_luci-app-lumen=y
 
           # Memory & diagnostics
           CONFIG_PACKAGE_zram-swap=y
@@ -240,6 +242,8 @@ jobs:
           CONFIG_PACKAGE_kmod-fs-vfat=y
           CONFIG_PACKAGE_kmod-fs-cifs=y
           CONFIG_PACKAGE_ntfs3-mount=y
+          CONFIG_PACKAGE_automount=y
+          CONFIG_PACKAGE_autosamba=y
 
           # CLI utilities
           CONFIG_PACKAGE_curl=y
@@ -289,7 +293,7 @@ jobs:
           - **构建模式**：GitHub Actions 自动跟随上游编译（Lite 精简版 + Full 高大全 iStore 版）
 
           ### 资产清单
-          - \`zwrt-g7615av5-full-istore-squashfs-sysupgrade.bin\` — **高大全版**（含 iStore 应用商店、Argon、IPTV、Prism、FlowProxy、Diskman、Samba4、CIFS、TTYD、DDNS、UPnP、WOL、usteer、USB 存储、ZRAM）
+          - \`zwrt-g7615av5-full-istore-squashfs-sysupgrade.bin\` — **高大全版**（含 iStore 应用商店、Argon、IPTV、Prism、FlowProxy、Diskman、Samba4、CIFS、TTYD、DDNS、UPnP、WOL、usteer、NPU 行为审计、Lumen、USB 自动挂载与共享、ZRAM）
           - \`zwrt-g7615av5-lite-squashfs-sysupgrade.bin\` — **精简版**（纯净 ZWRT 官方默认包）
           - \`zwrt-g7615av5-transit-initramfs.itb\` — 阶段 1 过渡 / 救砖内存镜像
           - \`zteOnu-v3-windows-amd64.exe\` / \`mtd_flash_aarch64\` / \`SHA256SUMS.txt\`

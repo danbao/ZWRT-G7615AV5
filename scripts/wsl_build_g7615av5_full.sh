@@ -88,6 +88,8 @@ CONFIG_PACKAGE_luci-app-wol=y
 CONFIG_PACKAGE_luci-i18n-wol-zh-cn=y
 CONFIG_PACKAGE_luci-app-usteer=y
 CONFIG_PACKAGE_luci-i18n-usteer-zh-cn=y
+CONFIG_PACKAGE_luci-app-zte-audit=y
+CONFIG_PACKAGE_luci-app-lumen=y
 
 # Memory & diagnostics (from G100S-17N3 best practices)
 CONFIG_PACKAGE_zram-swap=y
@@ -105,6 +107,8 @@ CONFIG_PACKAGE_kmod-fs-ntfs3=y
 CONFIG_PACKAGE_kmod-fs-vfat=y
 CONFIG_PACKAGE_kmod-fs-cifs=y
 CONFIG_PACKAGE_ntfs3-mount=y
+CONFIG_PACKAGE_automount=y
+CONFIG_PACKAGE_autosamba=y
 
 # CLI utilities
 CONFIG_PACKAGE_curl=y

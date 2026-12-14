@@ -10,7 +10,7 @@
 
 | 版本 | 适用场景 | 体积 / 可用 `/overlay` | 核心特性与内置软件 |
 | :--- | :--- | :--- | :--- |
-| **高大全版 (`Full`)** *(推荐)* | 一步到位日常主力 | `~34 MiB`<br>剩余 **`158 MiB`** | 完整 ZWRT 硬件加速 + **iStore 应用商店 (`luci-app-store`)** + `Argon` 主题 + `luci-app-zte-iptv` + `luci-app-prism` + `luci-app-flowproxy` + `luci-app-fwupdate` + `Diskman` + `Samba4` + `CIFS` + `FileTransfer` + `TTYD` + `DDNS` + `UPnP` + `WOL` + `usteer` 漫游 + 双 USB 存储（ext4/exFAT/NTFS3/FAT）+ **ZRAM 内存压缩** + `ss`/`htop`/`iperf3`/`curl`/`nano` + 已内置 `/etc/board.json` 并发修复（[fxfall/ZWRT#218](https://github.com/fxfall/ZWRT/pull/218)）与 `ZX279051` 软件 NBASE-T 2.5G 兜底（[fxfall/ZWRT#219](https://github.com/fxfall/ZWRT/pull/219)） |
+| **高大全版 (`Full`)** *(推荐)* | 一步到位日常主力 | `~34 MiB`<br>剩余 **`158 MiB`** | 完整 ZWRT 硬件加速 + **iStore 应用商店 (`luci-app-store`)** + `Argon` 主题 + `luci-app-zte-iptv` + `luci-app-prism` + `luci-app-flowproxy` + `luci-app-fwupdate` + `Diskman` + `Samba4` + `CIFS` + `FileTransfer` + `TTYD` + `DDNS` + `UPnP` + `WOL` + `usteer` 漫游 + `luci-app-zte-audit` NPU 行为审计 + `luci-app-lumen` 轻量网关（DDNS/证书/反代） + 双 USB 存储（ext4/exFAT/NTFS3/FAT，`automount` 自动挂载 + `autosamba` 自动共享）+ **ZRAM 内存压缩** + `ss`/`htop`/`iperf3`/`curl`/`nano` + 已内置 `/etc/board.json` 并发修复（[fxfall/ZWRT#218](https://github.com/fxfall/ZWRT/pull/218)）与 `ZX279051` 软件 NBASE-T 2.5G 兜底（[fxfall/ZWRT#219](https://github.com/fxfall/ZWRT/pull/219)） |
 | **精简版 (`Lite`)** | 极简稳定 / 自定义按需装包 | `~17 MiB`<br>剩余 **`173 MiB`** | 纯净 ZWRT 官方默认配置：NPU ZFP V4.0 硬件转发、原生 `mt76` Wi-Fi 6 + 0-CPU WOE、原生 Combo PON（XG-PON / GPON / 10G-EPON）、NPU Smart SQM v5、BTTL SEC 硬件加密、`luci-theme-design` |
 
 *(两版均共用精简版 `initramfs.itb` 作为阶段 1 过渡内存镜像；均已实机通过 `zwrt-ppu-selftest --quick` **9/9 PASS**。)*
