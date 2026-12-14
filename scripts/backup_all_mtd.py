@@ -21,6 +21,10 @@ import zlib
 from datetime import datetime
 from pathlib import Path
 
+# Repository root (parent of scripts/): default tool/backup paths are resolved relative to it,
+# so the toolkit works wherever the user extracted/cloned it.
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
 
 class SimpleTFTPServer:
     """Minimal RFC 1350 + RFC 2348 (blksize) TFTP server supporting WRQ (upload from ONU) and RRQ (download to ONU)."""
@@ -317,8 +321,8 @@ def main():
     parser.add_argument("--web-pass", default="aDm8H%MdA", help="Web super admin password")
     parser.add_argument("--telnet-user", default="", help="Existing Telnet username (skip zteOnu if set)")
     parser.add_argument("--telnet-pass", default="", help="Existing Telnet password")
-    parser.add_argument("--zteonu", default=r"C:\Users\YuanChu\ZWRT-G7615AV5\tools\zteOnu.exe", help="Path to zteOnu.exe")
-    parser.add_argument("--out-root", default=r"C:\Users\YuanChu\ZWRT-G7615AV5\backups", help="Backup root directory")
+    parser.add_argument("--zteonu", default=str(REPO_ROOT / "tools" / "zteOnu.exe"), help="Path to zteOnu.exe")
+    parser.add_argument("--out-root", default=str(REPO_ROOT / "backups"), help="Backup root directory")
     parser.add_argument("--tftp-port", type=int, default=6969, help="Local TFTP UDP port")
     args = parser.parse_args()
 

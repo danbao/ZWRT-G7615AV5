@@ -102,6 +102,7 @@ SUMMARY: PASS=9  FAIL=0  SKIP=0  TOTAL=9
   python scripts\flash_g7615av5.py --edition full --bind-ip 192.168.1.100 --web-user <账号> --web-pass <密码>
   ```
 - **仅备份全分区不刷机**：双击运行 `仅备份全分区_G7615AV5.bat`。
+- **双击 `.bat` 满屏乱码 +「'xxx' 不是内部或外部命令」**：旧版 `.bat` 为 UTF-8 中文 + LF 换行，会被中文 Windows 的 `cmd`（GBK 代码页）解析错乱。请**重新下载最新仓库 ZIP / `git pull`**，新版 `.bat` 为纯 ASCII + CRLF，中文提示改由 Python 输出；也请勿用编辑器把 `.bat` 另存为其他编码或 LF 换行。
 - **精简版首次启动若未开启 LAN DHCP（临时修复）**：
   ```bash
   rm -f /etc/board.json && /bin/board_detect /etc/board.json && /sbin/wifi config

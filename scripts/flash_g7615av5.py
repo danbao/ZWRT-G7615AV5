@@ -24,11 +24,12 @@ import struct
 import subprocess
 import sys
 import time
+import traceback
 import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from backup_all_mtd import SimpleTFTPServer, TelnetClient, get_local_ip_for, open_telnet_via_zteonu, sha256_file
+from backup_all_mtd import REPO_ROOT, SimpleTFTPServer, TelnetClient, get_local_ip_for, open_telnet_via_zteonu, sha256_file
 
 
 ZWRT_MTDPARTS = (
@@ -129,6 +130,45 @@ def ssh_cmd(host: str, command: str, timeout: float = 120.0, stdin_data: bytes =
     return subprocess.run(cmd, input=stdin_data, capture_output=True, timeout=timeout)
 
 
+# Chinese menu shown when launched via 一键刷机_G7615AV5.bat (--menu).
+# It lives here instead of in the .bat on purpose: cmd.exe decodes batch files with the
+# system code page (GBK/936 on Chinese Windows), so UTF-8 Chinese text inside a .bat gets
+# garbled and can even swallow line breaks ("'...' 不是内部或外部命令"). Python writes to the
+# console through the Unicode API, so this text displays correctly on any code page.
+MENU_BANNER = """\
+============================================================
+  ZTE ZXHN G7615AV5  ZWRT 一键免拆备份 + 刷机工具
+============================================================
+
+[刷前必做前提]
+ 1. 已拔掉光猫光纤，网线直连电脑与光猫千兆 LAN3 或 LAN4 口
+    （注意：进入固件恢复模式 initramfs 时插 2.5G 口可能会闪断，建议插 LAN3/LAN4）
+ 2. 电脑直连网卡（如 以太网 2）物理 MAC 已改为 000729553557
+ 3. 必须先给直连网卡设置静态 IP：
+    IP: 192.168.1.100 / 掩码: 255.255.255.0 / 网关: 192.168.1.1
+    （若同局域网其他网卡下已有 192.168.1.1，可留空网关避免默认路由冲突）
+ 4. 刷写期间切勿断电或拔网线！
+"""
+
+MENU_EDITIONS = """\
+请选择要刷入的固件版本：
+  [1] 高大全版 (Full) - 含 iStore 应用商店、Argon 主题、IPTV、Prism、USB 存储等（推荐）
+  [2] 精简版   (Lite) - 纯净 ZWRT + NPU / PON / SQM / MT76 原生驱动
+"""
+
+
+def prompt_edition() -> str:
+    print(MENU_EDITIONS)
+    # Print the prompt separately (instead of input(prompt)) so it always goes through
+    # sys.stdout's Unicode-aware console writer.
+    print("请输入数字 [1/2] (默认 1): ", end="", flush=True)
+    try:
+        choice = input().strip()
+    except EOFError:
+        choice = ""
+    return "lite" if choice == "2" else "full"
+
+
 def main():
     parser = argparse.ArgumentParser(description="G7615AV5 No-TTL Telnet Flasher")
     parser.add_argument("--ip", default="192.168.1.1")
@@ -137,15 +177,25 @@ def main():
     parser.add_argument("--web-pass", default="aDm8H%MdA")
     parser.add_argument("--telnet-user", default="")
     parser.add_argument("--telnet-pass", default="")
-    parser.add_argument("--zteonu", default=r"C:\Users\YuanChu\ZWRT-G7615AV5\tools\zteOnu.exe")
-    parser.add_argument("--mtd-flash", default=r"C:\Users\YuanChu\ZWRT-G7615AV5\tools\mtd_flash_aarch64")
-    parser.add_argument("--fw-dir", default=r"C:\Users\YuanChu\ZWRT-G7615AV5\firmware")
-    parser.add_argument("--edition", choices=["full", "lite"], default="full", help="Firmware edition to flash in Stage 2: full (高大全) or lite (精简版)")
+    parser.add_argument("--zteonu", default=str(REPO_ROOT / "tools" / "zteOnu.exe"))
+    parser.add_argument("--mtd-flash", default=str(REPO_ROOT / "tools" / "mtd_flash_aarch64"))
+    parser.add_argument("--fw-dir", default=str(REPO_ROOT / "firmware"))
+    parser.add_argument("--edition", choices=["full", "lite"], default=None, help="Firmware edition to flash in Stage 2: full (高大全, default) or lite (精简版)")
     parser.add_argument("--backup-dir", default="", help="Existing verified backup dir (if empty, runs backup_all_mtd.py first)")
+    parser.add_argument("--out-root", default=str(REPO_ROOT / "backups"), help="Root dir for the automatic Stage 0 backup")
     parser.add_argument("--tftp-port", type=int, default=6970)
     parser.add_argument("--bind-ip", default="", help="Local IP to bind SSH/TCP (auto-detected from route to ONU)")
     parser.add_argument("--stage2-only", action="store_true", help="Skip Stage 1 (device already booted into ZWRT initramfs)")
+    parser.add_argument("--menu", action="store_true", help="Show the interactive Chinese pre-flash checklist & edition menu (used by the .bat launcher)")
     args = parser.parse_args()
+
+    if args.menu:
+        print(MENU_BANNER)
+        if args.edition is None:
+            args.edition = prompt_edition()
+        print(f"\n[*] 已选择版本: {args.edition}\n")
+    if args.edition is None:
+        args.edition = "full"
 
     local_ip = args.bind_ip or get_local_ip_for(args.ip)
     print(f"[+] Local bind IP: {local_ip}")
@@ -197,10 +247,11 @@ def main():
                     "--ip", args.ip,
                     "--telnet-user", t_user,
                     "--telnet-pass", t_pass,
+                    "--out-root", args.out_root,
                 ],
                 check=True,
             )
-            backups_root = Path(r"C:\Users\YuanChu\ZWRT-G7615AV5\backups")
+            backups_root = Path(args.out_root)
             dirs = sorted([d for d in backups_root.iterdir() if d.is_dir()], key=lambda p: p.stat().st_mtime)
             backup_dir = dirs[-1]
         else:
@@ -385,7 +436,17 @@ def main():
     )
     print(r.stdout.decode(errors="replace"))
     print("\n[SUCCESS] ZTE ZXHN G7615AV5 flashed to ZWRT successfully! Web UI: http://192.168.1.1 (root / no password)")
+    if args.menu:
+        print(f"\n[完成] 本台 G7615AV5 已成功刷入 ZWRT ({args.edition})！管理地址: http://192.168.1.1")
 
 
 if __name__ == "__main__":
-    main()
+    if "--menu" not in sys.argv[1:]:
+        main()
+    else:
+        try:
+            main()
+        except (Exception, KeyboardInterrupt):
+            traceback.print_exc()
+            print("\n[错误] 流程未完成，请检查上方报错信息。")
+            sys.exit(1)
