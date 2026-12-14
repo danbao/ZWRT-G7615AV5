@@ -92,25 +92,27 @@ jobs:
             git apply --check /tmp/pr219.patch && git apply /tmp/pr219.patch || echo "::warning::PR #219 did not apply cleanly, continuing with upstream."
           fi
 
-      - name: Cache dl/ source downloads
-        uses: actions/cache@v4
+      - name: Restore dl/ source downloads
+        id: cache-dl
+        uses: actions/cache/restore@v4
         with:
           path: zwrt/dl
           key: zwrt-dl-g7615av5-${{ hashFiles('zwrt/feeds.conf.default') }}
           restore-keys: |
             zwrt-dl-g7615av5-
 
-      - name: Cache ccache compiler cache
-        uses: actions/cache@v4
+      - name: Restore ccache compiler cache
+        id: cache-ccache
+        uses: actions/cache/restore@v4
         with:
           path: zwrt/.ccache
           key: zwrt-ccache-g7615av5-${{ env.UPSTREAM_SHA }}
           restore-keys: |
             zwrt-ccache-g7615av5-
 
-      - name: Cache host tools & cross-toolchain
+      - name: Restore host tools & cross-toolchain
         id: cache-toolchain
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             zwrt/staging_dir/host
@@ -262,6 +264,31 @@ jobs:
           cp -v bin/targets/zte/zx279133/*g7615av5*squashfs-sysupgrade.bin ../release_assets/zwrt-g7615av5-full-istore-squashfs-sysupgrade.bin
           cp -v bin/targets/zte/zx279133/*g7615av5*.manifest ../release_assets/zwrt-g7615av5-full-istore.manifest
           CCACHE_DIR="$PWD/.ccache" ccache -s || true
+
+      # Save caches right after the build, so a later failure (release/commit) does not discard them.
+      - name: Save dl/ source downloads
+        if: ${{ always() && steps.cache-dl.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: zwrt/dl
+          key: ${{ steps.cache-dl.outputs.cache-primary-key }}
+
+      - name: Save ccache compiler cache
+        if: ${{ always() && steps.cache-ccache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: zwrt/.ccache
+          key: ${{ steps.cache-ccache.outputs.cache-primary-key }}
+
+      - name: Save host tools & cross-toolchain
+        if: ${{ always() && steps.cache-toolchain.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            zwrt/staging_dir/host
+            zwrt/staging_dir/hostpkg
+            zwrt/staging_dir/toolchain-*
+          key: ${{ steps.cache-toolchain.outputs.cache-primary-key }}
 
       - name: Bundle flashing tools & generate SHA256SUMS.txt
         run: |
