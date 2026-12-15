@@ -153,11 +153,44 @@ zwrt_prepare_source() {
   if [ -n "$ZWRT_SRC" ]; then
     echo "[*] Syncing local ZWRT tree $ZWRT_SRC -> $BUILD_DIR"
     [ -f "$ZWRT_SRC/feeds.conf.default" ] || { echo "[ERROR] ZWRT_SRC=$ZWRT_SRC is not a ZWRT source tree." >&2; exit 1; }
-    rsync -a --delete \
+    # Strip group/other write bits (Windows /mnt/* DrvFs presents NTFS files as 0777,
+    # which causes rpcd-mod-ucode to reject world-writable plugins with S_IWOTH).
+    rsync -a --delete --chmod=go-w \
       --exclude="/bin/" --exclude="/build_dir/" --exclude="/staging_dir/" --exclude="/tmp/" \
       --exclude="/dl/" --exclude="/feeds/" --exclude="/package/feeds/" --exclude="/.ccache/" \
       --exclude="/.config" --exclude="/.config.old" \
       "${ZWRT_SRC%/}/" "$BUILD_DIR/"
+    # Restore exact 0644/0755 modes from the git index so Windows DrvFs 0777 modes
+    # never leak into packaged rootfs files (matching a native Linux git clone).
+    if git -C "$BUILD_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+      echo "[*] Restoring git-recorded file permissions in $BUILD_DIR"
+      python3 - "$BUILD_DIR" <<'PY'
+import os, subprocess, sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+out = subprocess.check_output(["git", "-C", str(root), "ls-files", "-z", "-s"])
+fixed = 0
+for rec in out.split(b"\0"):
+    if not rec:
+        continue
+    meta, rel = rec.split(b"\t", 1)
+    mode_s = meta.split(b" ", 1)[0]
+    if mode_s == b"100644":
+        want = 0o644
+    elif mode_s == b"100755":
+        want = 0o755
+    else:
+        continue
+    p = root / os.fsdecode(rel)
+    if p.is_file() and not p.is_symlink():
+        cur = p.stat().st_mode & 0o7777
+        if cur != want:
+            os.chmod(p, want)
+            fixed += 1
+print(f"[+] Normalized git file modes on {fixed} file(s)")
+PY
+    fi
   elif [ -f "$BUILD_DIR/$ZWRT_MARKER" ]; then
     echo "[*] Updating $BUILD_DIR to $ZWRT_REPO@$ZWRT_BRANCH (keeping dl/, staging_dir/ and build_dir/ for a faster rebuild)"
     git -C "$BUILD_DIR" fetch --depth 1 "$ZWRT_REPO" "$ZWRT_BRANCH"
