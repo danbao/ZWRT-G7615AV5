@@ -80,6 +80,7 @@ netsh interface ip set address "以太网 2" static 192.168.1.100 255.255.255.0 
 
 | 固件版本 | 升级方式 | 验证机器 | 验收状态 |
 | :--- | :--- | :--- | :--- |
+| [`v2026.12.15-aae414d`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.15-aae414d) 高大全版 | 在 `v2026.12.14-acfe6cb` 上执行 `sysupgrade`，**保留配置**（含 `fxfall/ZWRT@e020f876e6` + [PR #238](https://github.com/fxfall/ZWRT/pull/238)） | 2 台 2025.03 批次（`192.168.200.1` / `201.1`）+ 安卓 `SO-54C` | ✅ 2/2 台 `zwrt-ppu-selftest --quick` **9/9 PASS**；2.4G+5G 双频并发 `iperf3` + 20 轮秒级重连风暴（45 次上线 / 42 次断开）`dmesg` 零告警、零 BAID/ZCAM 泄漏 |
 | [`v2026.12.14-acfe6cb`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.14-acfe6cb) 高大全版 | 在已刷 ZWRT（`r38613-272deb42d7`）上执行 `sysupgrade`，**保留配置** | 2 台 2025.03 批次（`rootfs1` / `rootfs2` 各 1 台） | ✅ 2/2 台 `zwrt-ppu-selftest --quick` **9/9 PASS**；原配置（含关闭的 LAN DHCP）保留，iStore / NPU 行为审计 / Lumen / automount / autosamba 正常 |
 
 *(欢迎其他出厂批次或地区版本用户测试后提交 Issue / PR 补充兼容性记录。)*
