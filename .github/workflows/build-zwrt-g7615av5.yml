@@ -131,6 +131,7 @@ jobs:
           EOF
           make defconfig
           make download -j"$(nproc)"
+          bash ../toolkit/scripts/apply_bootweb_support.sh .
           if compgen -G "staging_dir/toolchain-*/bin/*-gcc" >/dev/null; then
             (set +o pipefail; yes "" | make target/linux/compile -j"$(nproc)") || make target/linux/compile -j"$(nproc)" < /dev/null
           fi
@@ -305,6 +306,7 @@ jobs:
           make defconfig
           rm -f bin/targets/zte/zx279133/*g7615av5*squashfs* bin/targets/zte/zx279133/*g7615av5*.manifest
           make download -j"$(nproc)"
+          bash ../toolkit/scripts/apply_bootweb_support.sh --with-userland .
           (set +o pipefail; yes "" | make target/linux/compile -j"$(nproc)") || make target/linux/compile -j"$(nproc)" < /dev/null
           make -j"$(nproc)" < /dev/null
 
@@ -341,6 +343,9 @@ jobs:
         run: |
           cp -v toolkit/tools/zteOnu.exe release_assets/zteOnu-v3-windows-amd64.exe
           cp -v toolkit/tools/mtd_flash_aarch64 release_assets/mtd_flash_aarch64
+          cp -v toolkit/tools/bootweb-g7615av5.uImage release_assets/bootweb-g7615av5.uImage
+          cp -v toolkit/tools/zx_bootweb_ctl release_assets/zx_bootweb_ctl
+          cp -v "toolkit/tools/ZTE-BootWeb刷机工具.exe" release_assets/ZTE-BootWeb-flasher-windows.exe
           cd release_assets
           sha256sum * > SHA256SUMS.txt
           ls -lh
@@ -367,8 +372,9 @@ jobs:
           - **构建模式**：高大全版（不含 iStore，1 MiB SquashFS XZ 块压缩）+ 阶段 1 过渡 \`initramfs.itb\`
 
           ### 资产清单
-          - \`zwrt-g7615av5-full-squashfs-sysupgrade.bin\` — **高大全版**（含 Design/Argon/WinBox 多主题、IPTV、Prism、FlowProxy、Diskman、Samba4、CIFS、VSFTPD、FileTransfer、TTYD、DDNS、UPnP、WOL、usteer、CPU 调频、一键释放内存、Vlmcsd KMS、OpenVPN Server、NPU 行为审计、Lumen、USB 自动挂载与共享、ZRAM lzo-rle、br-lan 组播 raw_prerouting NOTRACK 优化；不含 iStore）
-          - \`zwrt-g7615av5-transit-initramfs.itb\` — 阶段 1 过渡 / 救砖内存镜像
+          - \`zwrt-g7615av5-full-squashfs-sysupgrade.bin\` — **高大全版**（含 Design/Argon/WinBox 多主题、IPTV、Prism、FlowProxy、Diskman、Samba4、CIFS、VSFTPD、FileTransfer、TTYD、DDNS、UPnP、WOL、usteer、CPU 调频、一键释放内存、Vlmcsd KMS、OpenVPN Server、NPU 行为审计、Lumen、USB 自动挂载与共享、ZRAM lzo-rle、br-lan 组播 raw_prerouting NOTRACK 优化、内置 \`zte-boot\` 与 BootWeb 统一 185 MiB UBI 在线 \`sysupgrade\` 支持；不含 iStore）
+          - \`bootweb-g7615av5.uImage\` / \`zx_bootweb_ctl\` / \`ZTE-BootWeb-flasher-windows.exe\` — **ZTE-BootWeb 网页版 U-Boot 免拆恢复台与 Windows 刷机工具**（安装于空闲 \`mtd6\` \`middle\`，只读保留原厂 \`kernel1\`）
+          - \`zwrt-g7615av5-transit-initramfs.itb\` — 传统两阶段模式过渡内存镜像
           - \`zteOnu-v3-windows-amd64.exe\` / \`mtd_flash_aarch64\` / \`SHA256SUMS.txt\`
           EOF
           )

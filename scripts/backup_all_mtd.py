@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """
 ZTE ZXHN G7615AV5 Full MTD Partition Backup Tool
-- Connects via Telnet (supports auto-opening via zteOnu.exe or direct credentials)
-- Starts an embedded TFTP server on the host (no external TFTP app needed)
+- Connects via Telnet (auto-opens via zteOnu.exe V3, with root/Zte521 fallback)
+- Primary transfer: Outbound TCP pull via zx_recv + zx_bootweb_ctl tcp-send
+  (PC connects outbound to ONU 192.168.1.1:18089/18090 — 100% immune to Windows
+  Firewall inbound blocks, with both CRC32 and SHA-256 verification!)
+- Fallback transfer: Embedded TFTP server (--use-tftp or automatic fallback)
 - Dumps all non-overlapping MTD partitions (mtd1..mtd11) with SHA-256 verification
-- Also extracts U-Boot environment from mtd1 @ 0x280000 for inspection
+- Extracts U-Boot environment from mtd1 @ 0x280000 for inspection
 """
 
 import argparse
+import base64
 import hashlib
 import os
 import re
@@ -24,6 +28,9 @@ from pathlib import Path
 # Repository root (parent of scripts/): default tool/backup paths are resolved relative to it,
 # so the toolkit works wherever the user extracted/cloned it.
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+ZX_RECV_PORT = 18089
+ZX_SEND_PORT = 18090
 
 
 class SimpleTFTPServer:
@@ -63,7 +70,6 @@ class SimpleTFTPServer:
             opcode = struct.unpack("!H", data[:2])[0]
             parts = data[2:].split(b"\x00")
             filename = parts[0].decode("utf-8", errors="replace")
-            # Parse options (blksize, tsize)
             opts = {}
             idx = 2
             while idx + 1 < len(parts) and parts[idx]:
@@ -113,7 +119,6 @@ class SimpleTFTPServer:
                             if len(payload) < blksize:
                                 break
                         elif blk == ((expected_block - 1) & 0xFFFF):
-                            # Duplicate packet, re-ACK
                             tsock.sendto(struct.pack("!HH", 4, blk), paddr)
                     elif op == 5:  # ERROR
                         self.last_error = pkt[4:].decode("utf-8", errors="replace")
@@ -168,9 +173,31 @@ class SimpleTFTPServer:
 
 
 class TelnetClient:
-    def __init__(self, host: str, port: int = 23, timeout: float = 10.0):
-        self.sock = socket.create_connection((host, port), timeout=timeout)
+    def __init__(self, host: str, port: int = 23, timeout: float = 10.0, bind_ip: str = ""):
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.sock.settimeout(timeout)
+        if bind_ip:
+            self.sock.bind((bind_ip, 0))
+        self.sock.connect((host, port))
         self.sock.settimeout(1.0)
+
+    def _strip_iac(self, raw: bytes) -> bytes:
+        out = bytearray()
+        i = 0
+        n = len(raw)
+        while i < n:
+            if raw[i] == 255 and i + 2 < n:
+                cmd, opt = raw[i + 1], raw[i + 2]
+                if cmd in (251, 252):
+                    self.sock.sendall(bytes([255, 254, opt]))
+                elif cmd in (253, 254):
+                    self.sock.sendall(bytes([255, 252, opt]))
+                i += 3
+            else:
+                if raw[i] != 0:
+                    out.append(raw[i])
+                i += 1
+        return bytes(out)
 
     def _read_until(self, patterns, timeout: float = 10.0) -> str:
         buf = b""
@@ -180,7 +207,7 @@ class TelnetClient:
                 chunk = self.sock.recv(4096)
                 if not chunk:
                     break
-                buf += chunk
+                buf += self._strip_iac(chunk)
                 text = buf.decode("utf-8", errors="replace")
                 for p in patterns:
                     if p in text:
@@ -202,9 +229,10 @@ class TelnetClient:
         if "Login incorrect" in out or ("# " not in out and "$ " not in out):
             raise RuntimeError(f"Telnet login failed. Output:\n{out}")
 
-    def cmd(self, command: str, timeout: float = 120.0) -> str:
-        marker = f"__DONE_{int(time.time() * 1000)}__"
-        self.sock.sendall(f"{command}; echo {marker}:$?\n".encode())
+    def cmd_rc(self, command: str, timeout: float = 120.0):
+        marker = f"__DONE_{int(time.time() * 1000)}_{os.getpid()}__"
+        beg = f"__BEG_{int(time.time() * 1000)}__"
+        self.sock.sendall(f"echo {beg}; {command}; echo {marker}:$?\n".encode())
         buf = b""
         done_re = re.compile(rf"{re.escape(marker)}:(\d+)")
         deadline = time.time() + timeout
@@ -213,38 +241,188 @@ class TelnetClient:
                 chunk = self.sock.recv(8192)
                 if not chunk:
                     break
-                buf += chunk
+                buf += self._strip_iac(chunk)
                 text = buf.decode("utf-8", errors="replace")
                 if done_re.search(text):
                     break
             except socket.timeout:
                 continue
         text = buf.decode("utf-8", errors="replace")
-        # Extract output before the marker:exitcode line
         m = done_re.search(text)
+        rc = int(m.group(1)) if m else -1
         if m:
             text = text[: m.start()]
-        lines = text.splitlines()
-        # Drop echoed command lines (may wrap with \r)
-        result_lines = []
-        skip_echo = True
-        for line in lines:
+        # Slice after echoed beg line
+        beg_lines = []
+        started = False
+        for line in text.splitlines():
             clean = line.replace("\r", "")
-            if skip_echo:
-                if marker in clean:
-                    skip_echo = False
+            if not started:
+                if clean.strip() == beg:
+                    started = True
                 continue
-            result_lines.append(clean)
-        if skip_echo:
-            # Fallback if echo wasn't matched
-            result_lines = [l.replace("\r", "") for l in lines]
-        return "\n".join(result_lines).strip()
+            beg_lines.append(clean)
+        if not started:
+            beg_lines = [l.replace("\r", "") for l in text.splitlines()]
+        return "\n".join(beg_lines).strip(), rc
+
+    def cmd(self, command: str, timeout: float = 120.0) -> str:
+        out, _ = self.cmd_rc(command, timeout=timeout)
+        return out
 
     def close(self):
         try:
             self.sock.close()
         except Exception:
             pass
+
+
+def crc32_hex(data: bytes) -> str:
+    return f"{zlib.crc32(data) & 0xFFFFFFFF:08x}"
+
+
+def connect_outbound_tcp(host: str, port: int, timeout: float = 3.0, bind_ip: str = "") -> socket.socket:
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(timeout)
+    if bind_ip:
+        s.bind((bind_ip, 0))
+    s.connect((host, port))
+    return s
+
+
+def inject_zx_recv(tc: TelnetClient, recv_b64_path: Path, ports=(ZX_RECV_PORT, ZX_SEND_PORT)) -> None:
+    """Inject tiny 2 KiB static ARM64 zx_recv over Telnet printf (no TFTP or inbound ports needed)."""
+    raw = base64.b64decode(recv_b64_path.read_text(encoding="ascii").strip())
+    want_sha = hashlib.sha256(raw).hexdigest()
+    chk = tc.cmd("sha256sum /tmp/zx_recv 2>/dev/null || true", timeout=10.0)
+    if want_sha not in chk.lower():
+        tc.cmd("rm -f /tmp/zx_recv /upgtempfile/zx_recv && : > /tmp/zx_recv", timeout=10.0)
+        for off in range(0, len(raw), 96):
+            chunk = raw[off : off + 96]
+            parts = ["printf '"]
+            for b in chunk:
+                if b == 37:  # '%'
+                    parts.append("%%")
+                elif 32 <= b <= 126 and b not in (39, 92):  # printable ASCII except ' and \
+                    parts.append(chr(b))
+                else:
+                    parts.append(f"\\x{b:02x}")
+            parts.append("' >> /tmp/zx_recv")
+            _, rc = tc.cmd_rc("".join(parts), timeout=15.0)
+            if rc != 0:
+                raise RuntimeError("Failed to inject /tmp/zx_recv over Telnet printf")
+        v_out = tc.cmd("chmod 755 /tmp/zx_recv && sha256sum /tmp/zx_recv", timeout=10.0)
+        if want_sha not in v_out.lower():
+            raise RuntimeError(f"/tmp/zx_recv SHA-256 mismatch after injection:\n{v_out}")
+
+    ipt_cmds = " ; ".join(
+        f"iptables -C INPUT -p tcp --dport {p} -j ACCEPT 2>/dev/null || iptables -I INPUT -p tcp --dport {p} -j ACCEPT 2>/dev/null || true"
+        for p in ports
+    )
+    tc.cmd(ipt_cmds, timeout=10.0)
+
+
+def push_file_outbound(
+    tc: TelnetClient,
+    host_ip: str,
+    remote_name: str,
+    data: bytes,
+    recv_port: int = ZX_RECV_PORT,
+    bind_ip: str = "",
+) -> None:
+    """Push bytes outbound from PC -> ONU:/tmp/<remote_name> via zx_recv with CRC32 + SHA-256 verification."""
+    crc = crc32_hex(data)
+    sha = hashlib.sha256(data).hexdigest()
+    tc.cmd(
+        f"killall zx_recv 2>/dev/null || true; rm -f /tmp/{remote_name}; "
+        f"( /tmp/zx_recv {recv_port} /tmp/{remote_name} </dev/null >/dev/null 2>&1 & )",
+        timeout=10.0,
+    )
+    sock = None
+    for _ in range(30):
+        try:
+            sock = connect_outbound_tcp(host_ip, recv_port, timeout=0.5, bind_ip=bind_ip)
+            break
+        except OSError:
+            time.sleep(0.1)
+    if sock is None:
+        raise RuntimeError(f"Could not connect outbound to ONU receiver {host_ip}:{recv_port}")
+
+    sock.settimeout(60.0)
+    try:
+        mv = memoryview(data)
+        off = 0
+        while off < len(data):
+            end = min(off + 65536, len(data))
+            sock.sendall(mv[off:end])
+            off = end
+        sock.shutdown(socket.SHUT_WR)
+        reply_chunks = []
+        while True:
+            b = sock.recv(1024)
+            if not b:
+                break
+            reply_chunks.append(b)
+        reply = b"".join(reply_chunks).decode("ascii", errors="replace").strip()
+    finally:
+        sock.close()
+
+    expected_reply = f"{len(data)} {crc}"
+    if reply != expected_reply:
+        raise RuntimeError(f"Outbound push CRC32 mismatch for {remote_name}: expected '{expected_reply}', got '{reply}'")
+
+    sha_out = tc.cmd(f"sha256sum /tmp/{remote_name}", timeout=30.0)
+    if sha not in sha_out.lower():
+        raise RuntimeError(f"Outbound push SHA-256 mismatch for {remote_name}: expected {sha}, got:\n{sha_out}")
+
+
+def pull_file_outbound(
+    tc: TelnetClient,
+    host_ip: str,
+    remote_path: str,
+    expected_len: int,
+    send_port: int = ZX_SEND_PORT,
+    bind_ip: str = "",
+) -> bytes:
+    """Pull file outbound from ONU:<remote_path> -> PC via zx_bootweb_ctl tcp-send (zero inbound ports!)."""
+    tc.cmd(
+        f"( /tmp/zx_bootweb_ctl tcp-send {send_port} {remote_path} </dev/null >/tmp/zx_send.out 2>&1 & )",
+        timeout=10.0,
+    )
+    sock = None
+    for _ in range(35):
+        try:
+            sock = connect_outbound_tcp(host_ip, send_port, timeout=0.5, bind_ip=bind_ip)
+            break
+        except OSError:
+            time.sleep(0.1)
+    if sock is None:
+        raise RuntimeError(f"Could not connect outbound to ONU sender {host_ip}:{send_port}")
+
+    sock.settimeout(120.0)
+    chunks = []
+    got = 0
+    try:
+        while True:
+            b = sock.recv(131072)
+            if not b:
+                break
+            chunks.append(b)
+            got += len(b)
+    finally:
+        sock.close()
+
+    data = b"".join(chunks)
+    if got != expected_len:
+        raise RuntimeError(f"Outbound pull size mismatch for {remote_path}: expected {expected_len}, got {got}")
+
+    crc = crc32_hex(data)
+    send_meta = tc.cmd("cat /tmp/zx_send.out 2>/dev/null; rm -f /tmp/zx_send.out", timeout=10.0)
+    if f"{expected_len} {crc}" not in send_meta.lower():
+        raise RuntimeError(
+            f"Outbound pull CRC32 mismatch for {remote_path}: expected '{expected_len} {crc}', remote said '{send_meta}'"
+        )
+    return data
 
 
 def get_local_ip_for(target_ip: str) -> str:
@@ -258,19 +436,32 @@ def get_local_ip_for(target_ip: str) -> str:
 
 def open_telnet_via_zteonu(zteonu_path: Path, ip: str, http_port: int, web_user: str, web_pass: str):
     print(f"[*] Running {zteonu_path.name} to open temporary factory Telnet on {ip}:{http_port}...")
-    proc = subprocess.run(
-        [str(zteonu_path), "-i", ip, "--port", str(http_port), "-u", web_user, "-p", web_pass],
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    out = proc.stdout + "\n" + proc.stderr
-    m = re.search(r"temp user:\s*(\S+),\s*pass:\s*(\S+)", out)
-    if not m:
-        raise RuntimeError(f"zteOnu failed to obtain temp telnet credentials:\n{out}")
-    user, pwd = m.group(1), m.group(2)
-    print(f"[+] Telnet opened: user={user}, pass={pwd}")
-    return user, pwd
+    try:
+        proc = subprocess.run(
+            [str(zteonu_path), "-i", ip, "--port", str(http_port), "-u", web_user, "-p", web_pass],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        out = proc.stdout + "\n" + proc.stderr
+        m = re.search(r"temp user:\s*(\S+),\s*pass:\s*(\S+)", out)
+        if m:
+            user, pwd = m.group(1), m.group(2)
+            print(f"[+] Telnet opened: user={user}, pass={pwd}")
+            return user, pwd
+    except Exception as e:
+        out = str(e)
+
+    # Automatic fallback: probe standard ZTE permanent Telnet credentials (root / Zte521)
+    print("[*] zteOnu webFac did not return temp credentials; probing existing Telnet (root / Zte521) on port 23...")
+    try:
+        probe = TelnetClient(ip, 23, timeout=4.0)
+        probe.login("root", "Zte521")
+        probe.close()
+        print("[+] Connected via existing Telnet credentials (root / Zte521)!")
+        return "root", "Zte521"
+    except Exception:
+        raise RuntimeError(f"zteOnu failed to obtain temp telnet credentials (and root/Zte521 port 23 login failed):\n{out}")
 
 
 def sha256_file(path: Path) -> str:
@@ -292,7 +483,6 @@ def parse_uboot_env(uboot_bin: Path, offset: int = 0x280000, size: int = 0x20000
     stored_crc = struct.unpack("<I", env_block[:4])[0]
     body = env_block[4:]
     calc_crc = zlib.crc32(body) & 0xFFFFFFFF
-    # Also check 64KiB (0x10000) and 4KiB (0x1000) sizes
     matched_size = None
     for cand in (0x20000, 0x10000, 0x4000, 0x2000, 0x1000):
         if offset + cand <= len(data):
@@ -300,7 +490,6 @@ def parse_uboot_env(uboot_bin: Path, offset: int = 0x280000, size: int = 0x20000
             if c == stored_crc:
                 matched_size = cand
                 break
-    # Extract NUL-terminated strings until double NUL
     end_idx = body.find(b"\x00\x00")
     raw_vars = body[:end_idx] if end_idx != -1 else body[:4096]
     vars_list = [v.decode("ascii", errors="replace") for v in raw_vars.split(b"\x00") if v]
@@ -323,7 +512,9 @@ def main():
     parser.add_argument("--telnet-pass", default="", help="Existing Telnet password")
     parser.add_argument("--zteonu", default=str(REPO_ROOT / "tools" / "zteOnu.exe"), help="Path to zteOnu.exe")
     parser.add_argument("--out-root", default=str(REPO_ROOT / "backups"), help="Backup root directory")
-    parser.add_argument("--tftp-port", type=int, default=6969, help="Local TFTP UDP port")
+    parser.add_argument("--bind-ip", default="", help="Local source IP to bind (auto-detected if omitted)")
+    parser.add_argument("--tftp-port", type=int, default=6969, help="Local TFTP UDP port (used only if --use-tftp)")
+    parser.add_argument("--use-tftp", action="store_true", help="Force legacy inbound UDP TFTP instead of outbound TCP")
     args = parser.parse_args()
 
     t_user, t_pass = args.telnet_user, args.telnet_pass
@@ -332,10 +523,10 @@ def main():
             Path(args.zteonu), args.ip, args.http_port, args.web_user, args.web_pass
         )
 
-    local_ip = get_local_ip_for(args.ip)
+    local_ip = args.bind_ip or get_local_ip_for(args.ip)
     print(f"[*] Local IP routing to {args.ip}: {local_ip}")
 
-    tc = TelnetClient(args.ip)
+    tc = TelnetClient(args.ip, bind_ip=local_ip)
     tc.login(t_user, t_pass)
     print("[+] Telnet login successful.")
 
@@ -345,7 +536,6 @@ def main():
     ver_out = tc.cmd("upgradetest getver 2>/dev/null || true")
     setmac_out = tc.cmd("setmac show 2>/dev/null || true")
 
-    # Parse SN and MAC1 for folder naming
     sn_hex = re.search(r"SN\[ID:\s*512\]\s+is set to\s+([0-9a-fA-F ]+)", setmac_out)
     sn_str = "UNKNOWN_SN"
     if sn_hex:
@@ -371,7 +561,6 @@ def main():
         encoding="utf-8",
     )
 
-    # Parse /proc/mtd lines
     mtds = []
     for line in proc_mtd.splitlines():
         m = re.match(r"^(mtd\d+):\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)\s+\"([^\"]+)\"", line.strip())
@@ -379,14 +568,29 @@ def main():
             dev, size_hex, erase_hex, name = m.group(1), m.group(2), m.group(3), m.group(4)
             mtds.append((dev, int(size_hex, 16), int(erase_hex, 16), name))
 
-    # Skip mtd0 ("whole flash", 256M) and overlapping rootfs1/rootfs2 if we dump mtd1..mtd11;
-    # we can dump all individual non-overlapping partitions mtd1..mtd11!
     targets = [x for x in mtds if x[0] != "mtd0" and x[3] not in ("rootfs1", "rootfs2")]
     print(f"[*] Partitions to back up ({len(targets)}): " + ", ".join(f"{d}({n})" for d, _, _, n in targets))
 
-    tftp = SimpleTFTPServer(local_ip, backup_dir, port=args.tftp_port)
-    tftp.start()
-    print(f"[*] Embedded TFTP server listening on {local_ip}:{tftp.port}")
+    recv_b64 = REPO_ROOT / "tools" / "zx_recv.b64"
+    ctl_bin = REPO_ROOT / "tools" / "zx_bootweb_ctl"
+    use_outbound_tcp = (not args.use_tftp) and recv_b64.is_file() and ctl_bin.is_file()
+    tftp = None
+
+    if use_outbound_tcp:
+        try:
+            print("[*] Initializing firewall-free outbound TCP channel (zx_recv + zx_bootweb_ctl)...")
+            inject_zx_recv(tc, recv_b64)
+            push_file_outbound(tc, args.ip, "zx_bootweb_ctl", ctl_bin.read_bytes(), bind_ip=local_ip)
+            tc.cmd("chmod 755 /tmp/zx_bootweb_ctl", timeout=10.0)
+            print("[+] Outbound TCP transfer channel ready (no Windows Firewall inbound ports needed).")
+        except Exception as e:
+            print(f"[!] Outbound TCP init failed ({e}); falling back to embedded TFTP server...")
+            use_outbound_tcp = False
+
+    if not use_outbound_tcp:
+        tftp = SimpleTFTPServer(local_ip, backup_dir, port=args.tftp_port)
+        tftp.start()
+        print(f"[*] Embedded TFTP server listening on {local_ip}:{tftp.port}")
 
     CHUNK_BYTES = 16 * 1024 * 1024  # 16 MiB chunks so low-free /tmp never runs out of space
     BLK_SIZE = 131072
@@ -408,8 +612,6 @@ def main():
                 while blk_off < total_blks:
                     cnt = min(CHUNK_BLKS, total_blks - blk_off)
                     expected_chunk = cnt * BLK_SIZE
-                    chunk_name = fname if total_blks <= CHUNK_BLKS else f"{fname}.part{part_idx}"
-                    chunk_path = backup_dir / chunk_name
                     dd_cmd = (
                         f"rm -f /tmp/part.bin && dd if=/dev/{dev} of=/tmp/part.bin bs={BLK_SIZE} skip={blk_off} count={cnt} 2>&1 "
                         f"&& sha256sum /tmp/part.bin"
@@ -420,36 +622,48 @@ def main():
                         raise RuntimeError(f"Failed to dump/hash chunk {part_idx} of /dev/{dev}:\n{dump_out}")
                     remote_chunk_sha = m_sha.group(1).lower()
 
+                    mode_tag = "TCP" if use_outbound_tcp else "TFTP"
                     if total_blks <= CHUNK_BLKS:
-                        print(f"    Transferring {fname} via TFTP...")
+                        print(f"    Transferring {fname} via {mode_tag}...")
                     else:
-                        print(f"    Transferring {fname} chunk {part_idx + 1} ({expected_chunk // 1024 // 1024} MiB)...")
+                        print(f"    Transferring {fname} chunk {part_idx + 1} ({expected_chunk // 1024 // 1024} MiB) via {mode_tag}...")
 
-                    # For single-chunk files, receive into a temp name first so we don't collide with open(local_file)
-                    rx_name = f"{fname}.rx{part_idx}"
-                    rx_path = backup_dir / rx_name
-                    tftp_out = tc.cmd(
-                        f"tftp -p -l /tmp/part.bin -r {rx_name} {local_ip} {tftp.port}; rm -f /tmp/part.bin",
-                        timeout=300.0,
-                    )
-                    for _ in range(30):
-                        if rx_path.exists() and rx_path.stat().st_size == expected_chunk:
-                            break
-                        time.sleep(0.1)
-                    if not rx_path.exists() or rx_path.stat().st_size != expected_chunk:
-                        raise RuntimeError(
-                            f"Chunk {part_idx} transfer failed for {fname} "
-                            f"(expected {expected_chunk}, got {rx_path.stat().st_size if rx_path.exists() else 'missing'}). "
-                            f"tftp_out={tftp_out}, err={tftp.last_error}"
+                    if use_outbound_tcp:
+                        chunk_bytes = pull_file_outbound(tc, args.ip, "/tmp/part.bin", expected_chunk, bind_ip=local_ip)
+                        tc.cmd("rm -f /tmp/part.bin", timeout=15.0)
+                        local_chunk_sha = hashlib.sha256(chunk_bytes).hexdigest()
+                        if local_chunk_sha != remote_chunk_sha:
+                            raise RuntimeError(
+                                f"Chunk {part_idx} SHA-256 mismatch for {fname}: "
+                                f"remote={remote_chunk_sha}, local={local_chunk_sha}"
+                            )
+                        out_f.write(chunk_bytes)
+                    else:
+                        rx_name = f"{fname}.rx{part_idx}"
+                        rx_path = backup_dir / rx_name
+                        tftp_out = tc.cmd(
+                            f"tftp -p -l /tmp/part.bin -r {rx_name} {local_ip} {tftp.port}; rm -f /tmp/part.bin",
+                            timeout=300.0,
                         )
-                    local_chunk_sha = sha256_file(rx_path)
-                    if local_chunk_sha != remote_chunk_sha:
-                        raise RuntimeError(
-                            f"Chunk {part_idx} SHA-256 mismatch for {fname}: "
-                            f"remote={remote_chunk_sha}, local={local_chunk_sha}"
-                        )
-                    out_f.write(rx_path.read_bytes())
-                    rx_path.unlink(missing_ok=True)
+                        for _ in range(30):
+                            if rx_path.exists() and rx_path.stat().st_size == expected_chunk:
+                                break
+                            time.sleep(0.1)
+                        if not rx_path.exists() or rx_path.stat().st_size != expected_chunk:
+                            raise RuntimeError(
+                                f"Chunk {part_idx} transfer failed for {fname} "
+                                f"(expected {expected_chunk}, got {rx_path.stat().st_size if rx_path.exists() else 'missing'}). "
+                                f"tftp_out={tftp_out}, err={tftp.last_error}"
+                            )
+                        local_chunk_sha = sha256_file(rx_path)
+                        if local_chunk_sha != remote_chunk_sha:
+                            raise RuntimeError(
+                                f"Chunk {part_idx} SHA-256 mismatch for {fname}: "
+                                f"remote={remote_chunk_sha}, local={local_chunk_sha}"
+                            )
+                        out_f.write(rx_path.read_bytes())
+                        rx_path.unlink(missing_ok=True)
+
                     blk_off += cnt
                     part_idx += 1
 
@@ -465,10 +679,9 @@ def main():
 
         (backup_dir / "SHA256SUMS.txt").write_text("\n".join(sha_records) + "\n", encoding="utf-8")
 
-        # Inspect U-Boot env in mtd1_u-boot.bin
         uboot_bin = backup_dir / "mtd1_u-boot.bin"
         if uboot_bin.exists():
-            env_info, err = parse_uboot_env(uboot_bin)
+            env_info, _ = parse_uboot_env(uboot_bin)
             if env_info:
                 lines = [
                     f"offset: {env_info['offset']}",
@@ -485,7 +698,13 @@ def main():
 
         print(f"\n[SUCCESS] Full partition backup completed & SHA-256 verified at:\n  {backup_dir}")
     finally:
-        tftp.stop()
+        if use_outbound_tcp:
+            try:
+                tc.cmd("rm -f /tmp/part.bin /tmp/zx_send.out", timeout=5.0)
+            except Exception:
+                pass
+        if tftp is not None:
+            tftp.stop()
         tc.close()
 
 

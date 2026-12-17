@@ -8,7 +8,7 @@ rem  is printed by the Python scripts instead.
 rem ---------------------------------------------------------------------------
 setlocal
 chcp 65001 >nul
-title ZTE ZXHN G7615AV5 ZWRT Flash Tool
+title ZTE ZXHN G7615AV5 ZWRT + BootWeb Flash Tool
 
 rem Locate Python 3: "python" (may be the Microsoft Store stub) or the "py" launcher
 set "PY=python"
@@ -17,7 +17,7 @@ if errorlevel 1 set "PY=py -3"
 %PY% --version >nul 2>&1
 if errorlevel 1 goto :nopython
 
-rem --menu: Chinese pre-flash checklist + edition selection (Full / Lite)
+rem --menu: Chinese pre-flash checklist + mode selection (BootWeb Auto / BootWeb Only / Legacy)
 %PY% -u "%~dp0scripts\flash_g7615av5.py" --menu --bind-ip 192.168.1.100 %*
 set "RC=%errorlevel%"
 echo.

@@ -32,6 +32,7 @@ EOF
 
   echo "[*] Downloading sources & building (-j$JOBS)"
   make download -j"$JOBS"
+  bash "$REPO_DIR/scripts/apply_bootweb_support.sh" "$BUILD_DIR"
   if compgen -G "staging_dir/toolchain-*/bin/*-gcc" >/dev/null; then
     (set +o pipefail; yes "" | make target/linux/compile -j"$JOBS") || make target/linux/compile -j"$JOBS" < /dev/null
   fi
