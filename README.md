@@ -2,6 +2,8 @@
 
 基于 [fxfall/ZWRT](https://github.com/fxfall/ZWRT)（ImmortalWrt `25.12-SNAPSHOT` + **Linux 7.3.9** + **ZFP V4.0 全栈硬件加速**），面向 **中国移动 ZTE ZXHN G7615AV5（FTTR 主网关，vid=104，256 MiB SPI-NAND）** 打造的**免拆机纯 Telnet 自动化全分区备份 + `ZTE-BootWeb` 网页版 U-Boot 恢复台安全刷机套件**，统一内置 **高大全版（Full，无 iStore）** 预编译固件与全套免拆工具。
 
+> 📦 **固件更新位置**：今后的新固件在 **[ZWRT-Mod 的 Releases](https://github.com/vhu231/ZWRT-Mod/releases)** 发布，并同步到本仓库的 [Releases](https://github.com/vhu231/ZWRT-G7615AV5/releases) 和 [`firmware/`](firmware) 目录。ZWRT-Mod 里还没有 G7615AV5 的固件时，请继续使用本仓库的最新版本。
+
 > ⚠️ **仅限 ZTE ZXHN G7615AV5（`vid=104`，原厂 `kernel1/2` 各 48 MiB）使用！严禁跨机型刷写！**
 
 ---
