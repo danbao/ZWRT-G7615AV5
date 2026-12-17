@@ -150,23 +150,13 @@ MENU_BANNER = """\
  4. 刷写期间切勿断电或拔网线！
 """
 
-MENU_EDITIONS = """\
-请选择要刷入的固件版本：
-  [1] 高大全版 (Full) - 含 iStore 应用商店、Argon 主题、IPTV、Prism、USB 存储等（推荐）
-  [2] 精简版   (Lite) - 纯净 ZWRT + NPU / PON / SQM / MT76 原生驱动
-"""
 
-
-def prompt_edition() -> str:
-    print(MENU_EDITIONS)
-    # Print the prompt separately (instead of input(prompt)) so it always goes through
-    # sys.stdout's Unicode-aware console writer.
-    print("请输入数字 [1/2] (默认 1): ", end="", flush=True)
+def confirm_start() -> None:
+    print("确认以上前提已完成，按回车键开始全分区备份并刷入高大全版固件 (Ctrl+C 取消): ", end="", flush=True)
     try:
-        choice = input().strip()
+        input()
     except EOFError:
-        choice = ""
-    return "lite" if choice == "2" else "full"
+        pass
 
 
 def main():
@@ -180,45 +170,41 @@ def main():
     parser.add_argument("--zteonu", default=str(REPO_ROOT / "tools" / "zteOnu.exe"))
     parser.add_argument("--mtd-flash", default=str(REPO_ROOT / "tools" / "mtd_flash_aarch64"))
     parser.add_argument("--fw-dir", default=str(REPO_ROOT / "firmware"))
-    parser.add_argument("--edition", choices=["full", "lite"], default=None, help="Firmware edition to flash in Stage 2: full (高大全, default) or lite (精简版)")
+    parser.add_argument("--edition", choices=["full"], default="full", help="Firmware edition (only full is distributed)")
     parser.add_argument("--backup-dir", default="", help="Existing verified backup dir (if empty, runs backup_all_mtd.py first)")
     parser.add_argument("--out-root", default=str(REPO_ROOT / "backups"), help="Root dir for the automatic Stage 0 backup")
     parser.add_argument("--tftp-port", type=int, default=6970)
     parser.add_argument("--bind-ip", default="", help="Local IP to bind SSH/TCP (auto-detected from route to ONU)")
     parser.add_argument("--stage2-only", action="store_true", help="Skip Stage 1 (device already booted into ZWRT initramfs)")
-    parser.add_argument("--menu", action="store_true", help="Show the interactive Chinese pre-flash checklist & edition menu (used by the .bat launcher)")
+    parser.add_argument("--menu", action="store_true", help="Show the interactive Chinese pre-flash checklist (used by the .bat launcher)")
     args = parser.parse_args()
 
     if args.menu:
         print(MENU_BANNER)
-        if args.edition is None:
-            args.edition = prompt_edition()
-        print(f"\n[*] 已选择版本: {args.edition}\n")
-    if args.edition is None:
-        args.edition = "full"
+        confirm_start()
+        print()
 
     local_ip = args.bind_ip or get_local_ip_for(args.ip)
     print(f"[+] Local bind IP: {local_ip}")
 
     fw_dir = Path(args.fw_dir)
-    # Stage 1 transit initramfs.itb is shared from firmware/lite/ (or firmware/ root)
     initramfs_candidates = sorted(
-        list((fw_dir / "lite").glob("*g7615av5*initramfs*.itb"))
-        + list(fw_dir.glob("*g7615av5*initramfs*.itb"))
+        list(fw_dir.glob("*g7615av5*initramfs*.itb"))
+        + list((fw_dir / "transit").glob("*g7615av5*initramfs*.itb"))
+        + list((fw_dir / "lite").glob("*g7615av5*initramfs*.itb"))
     )
-    edition_dir = fw_dir / args.edition
     sysupgrade_candidates = sorted(
-        list(edition_dir.glob("*g7615av5*squashfs-sysupgrade.bin"))
-        + list(fw_dir.glob("*g7615av5*squashfs-sysupgrade.bin"))
+        list(fw_dir.glob("*g7615av5*squashfs-sysupgrade.bin"))
+        + list((fw_dir / "full").glob("*g7615av5*squashfs-sysupgrade.bin"))
     )
     if not initramfs_candidates or not sysupgrade_candidates:
         raise FileNotFoundError(
-            f"Missing firmware files in {fw_dir} (edition={args.edition}). "
-            f"Expected *g7615av5*initramfs*.itb in firmware/lite/ and *g7615av5*squashfs-sysupgrade.bin in firmware/{args.edition}/"
+            f"Missing firmware files in {fw_dir}. "
+            "Expected *g7615av5*initramfs*.itb and *g7615av5*squashfs-sysupgrade.bin in firmware/"
         )
     initramfs_path = initramfs_candidates[-1]
     sysupgrade_path = sysupgrade_candidates[-1]
-    print(f"[+] Selected edition: {args.edition.upper()}")
+    print("[+] Selected edition: FULL")
 
     initramfs_bytes = initramfs_path.read_bytes()
     if initramfs_bytes[:4] != b"\xd0\x0d\xfe\xed":

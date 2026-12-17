@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag, e.g. v2026.12.14 (notes read from .github/release-notes/<tag>.md)'
+        description: 'Release tag, e.g. v2026.12.17 (notes read from .github/release-notes/<tag>.md)'
         required: true
         type: string
 
@@ -20,11 +20,9 @@ jobs:
       - name: Assemble release assets from firmware/ and tools/
         run: |
           mkdir -p release_assets
-          cp -v firmware/lite/zwrt-zte-zx279133-zte_g7615av5-initramfs.itb release_assets/zwrt-g7615av5-transit-initramfs.itb
-          cp -v firmware/lite/zwrt-zte-zx279133-zte_g7615av5-squashfs-sysupgrade.bin release_assets/zwrt-g7615av5-lite-squashfs-sysupgrade.bin
-          cp -v firmware/lite/zwrt-zte-zx279133-zte_g7615av5.manifest release_assets/zwrt-g7615av5-lite.manifest
-          cp -v firmware/full/zwrt-zte-zx279133-zte_g7615av5-squashfs-sysupgrade.bin release_assets/zwrt-g7615av5-full-istore-squashfs-sysupgrade.bin
-          cp -v firmware/full/zwrt-zte-zx279133-zte_g7615av5.manifest release_assets/zwrt-g7615av5-full-istore.manifest
+          cp -v firmware/zwrt-zte-zx279133-zte_g7615av5-initramfs.itb release_assets/zwrt-g7615av5-transit-initramfs.itb
+          cp -v firmware/zwrt-zte-zx279133-zte_g7615av5-squashfs-sysupgrade.bin release_assets/zwrt-g7615av5-full-squashfs-sysupgrade.bin
+          cp -v firmware/zwrt-zte-zx279133-zte_g7615av5.manifest release_assets/zwrt-g7615av5-full.manifest
           cp -v tools/zteOnu.exe release_assets/zteOnu-v3-windows-amd64.exe
           cp -v tools/mtd_flash_aarch64 release_assets/mtd_flash_aarch64
           cd release_assets && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
@@ -40,7 +38,7 @@ jobs:
             gh release upload "$TAG" release_assets/* --clobber
           else
             gh release create "$TAG" release_assets/* --target "$GITHUB_SHA" \
-              --title "ZWRT G7615AV5 ${TAG} (Full iStore + Lite + 免拆工具)" \
+              --title "ZWRT G7615AV5 ${TAG} (Full + 免拆工具)" \
               --notes-file "$NOTES"
           fi
           gh release view "$TAG" --json url --jq .url

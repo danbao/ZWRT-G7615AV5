@@ -4,5 +4,9 @@
 *.bat text eol=crlf
 *.cmd text eol=crlf
 
-# Shell scripts run inside WSL/Linux and must stay LF.
+# Shell scripts, rootfs overlay files, and Linux checksum/manifest files must stay LF.
 *.sh text eol=lf
+files/** text eol=lf
+*.nft text eol=lf
+*.manifest text eol=lf
+sha256sums text eol=lf

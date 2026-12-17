@@ -1,19 +1,18 @@
 # ZWRT-G7615AV5 — ZTE ZXHN G7615AV5 免拆一键备份与 ZWRT 刷机工具包
 
-基于 [fxfall/ZWRT](https://github.com/fxfall/ZWRT)（ImmortalWrt `25.12-SNAPSHOT` + **Linux 7.3.8** + **ZFP V4.0 全栈硬件加速**），面向 **中国移动 ZTE ZXHN G7615AV5（FTTR 主网关，vid=104，256 MiB SPI-NAND）** 打造的**免拆机纯 Telnet 自动化全分区备份 + 两阶段安全刷机套件**，并提供 **高大全版（Full + iStore）** 与 **精简版（Lite）** 双版本预编译固件。
+基于 [fxfall/ZWRT](https://github.com/fxfall/ZWRT)（ImmortalWrt `25.12-SNAPSHOT` + **Linux 7.3.9** + **ZFP V4.0 全栈硬件加速**），面向 **中国移动 ZTE ZXHN G7615AV5（FTTR 主网关，vid=104，256 MiB SPI-NAND）** 打造的**免拆机纯 Telnet 自动化全分区备份 + 两阶段安全刷机套件**，并提供 **高大全版（Full，无 iStore）** 预编译固件与阶段 1 过渡镜像。
 
 > ⚠️ **仅限 ZTE ZXHN G7615AV5（`vid=104`，`kernel @ 0x01700000`）使用！严禁跨机型刷写！**
 
 ---
 
-## 一、双版本固件对比（见 [Releases](https://github.com/vhu231/ZWRT-G7615AV5/releases)）
+## 一、预编译固件特性（见 [Releases](https://github.com/vhu231/ZWRT-G7615AV5/releases)）
 
-| 版本 | 适用场景 | 体积 / 可用 `/overlay` | 核心特性与内置软件 |
+| 版本 | 适用场景 | 压缩参数 | 核心特性与内置软件 |
 | :--- | :--- | :--- | :--- |
-| **高大全版 (`Full`)** *(推荐)* | 一步到位日常主力 | `~34 MiB`<br>剩余 **`158 MiB`** | 完整 ZWRT 硬件加速 + **iStore 应用商店 (`luci-app-store`)** + `Argon` 主题 + `luci-app-zte-iptv` + `luci-app-prism` + `luci-app-flowproxy` + `luci-app-fwupdate` + `Diskman` + `Samba4` + `CIFS` + `FileTransfer` + `TTYD` + `DDNS` + `UPnP` + `WOL` + `usteer` 漫游 + `luci-app-zte-audit` NPU 行为审计 + `luci-app-lumen` 轻量网关（DDNS/证书/反代） + 双 USB 存储（ext4/exFAT/NTFS3/FAT，`automount` 自动挂载 + `autosamba` 自动共享）+ **ZRAM 内存压缩** + `ss`/`htop`/`iperf3`/`curl`/`nano` + 已内置 `/etc/board.json` 并发修复（[fxfall/ZWRT#218](https://github.com/fxfall/ZWRT/pull/218)）与 `ZX279051` 软件 NBASE-T 2.5G 兜底（[fxfall/ZWRT#219](https://github.com/fxfall/ZWRT/pull/219)） |
-| **精简版 (`Lite`)** | 极简稳定 / 自定义按需装包 | `~17 MiB`<br>剩余 **`173 MiB`** | 纯净 ZWRT 官方默认配置：NPU ZFP V4.0 硬件转发、原生 `mt76` Wi-Fi 6 + 0-CPU WOE、原生 Combo PON（XG-PON / GPON / 10G-EPON）、NPU Smart SQM v5、BTTL SEC 硬件加密、`luci-theme-design` |
+| **高大全版 (`Full`)** | 一步到位日常主力（纯净无 iStore） | SquashFS XZ<br>**`1 MiB` 块大小** | 完整 ZWRT ZFP V4.0 硬件加速 + 原生 MT7916 Wi-Fi 6 & WOE + Combo PON + 1G2.5G FTTR (`zte-fttrd`) + EasyMesh (`zte-meshd`) + `Design` / `Argon` / `WinBox`（内置不设为默认，含 ZWRT & LEDE 原生桌面适配插件）多主题 + `luci-app-zte-iptv` + `luci-app-prism`（NPU 直通双核分流）+ `luci-app-flowproxy` + `luci-app-fwupdate` + `Diskman` + `Samba4` + `CIFS` + `VSFTPD` + `FileTransfer` + `TTYD` + `DDNS` + `UPnP` + `WOL` + `usteer` 漫游 + `CPU 调频 (cpufreq)` + `一键释放内存 (ramfree)` + `Vlmcsd KMS` + `OpenVPN Server` + `luci-app-zte-audit` NPU 行为审计 + `luci-app-lumen` 轻量网关（DDNS/证书/反代/零拷贝转发）+ 双 USB 存储（ext4/exFAT/NTFS3/FAT，`automount` 自动挂载 + `autosamba` 自动共享）+ **ZRAM `lzo-rle` 内存压缩** + **`br-lan` 组播 SSDP/WSD/mDNS `raw_prerouting NOTRACK` 免连接跟踪优化** + `bash`/`unzip`/`coreutils-timeout`/`ss`/`htop`/`iperf3`/`curl`/`nano` |
 
-*(两版均共用精简版 `initramfs.itb` 作为阶段 1 过渡内存镜像；均已实机通过 `zwrt-ppu-selftest --quick` **9/9 PASS**。)*
+*(配套提供阶段 1 过渡内存镜像 `initramfs.itb`，专用于原厂 Telnet 安全刷入过渡环境。)*
 
 ---
 
@@ -23,9 +22,8 @@
 直接克隆或下载本仓库 ZIP 到本地目录（例如 `C:\ZWRT-G7615AV5`），确保本机已安装 **Python 3** 和 Windows 自带 **OpenSSH (`ssh`)** 即可——**仓库内已直接打包好以下全部预编译固件与工具，无需再去 Release 手动下载搬运**：
 - `tools\zteOnu.exe`（支持 2024–2026 `webFac` V3 协议）
 - `tools\mtd_flash_aarch64`（静态 ARM64 坏块安全烧录器）
-- `firmware\lite\zwrt-zte-zx279133-zte_g7615av5-initramfs.itb`（阶段 1 过渡内存镜像）
-- `firmware\full\zwrt-zte-zx279133-zte_g7615av5-squashfs-sysupgrade.bin`（高大全版正式固件）
-- `firmware\lite\zwrt-zte-zx279133-zte_g7615av5-squashfs-sysupgrade.bin`（精简版正式固件）
+- `firmware\zwrt-zte-zx279133-zte_g7615av5-initramfs.itb`（阶段 1 过渡内存镜像）
+- `firmware\zwrt-zte-zx279133-zte_g7615av5-squashfs-sysupgrade.bin`（高大全版正式固件，无 iStore）
 
 ### 第 2 步：电脑网卡前置设置（**必做前提**，批量刷多台只需设置一次）
 以**管理员身份**打开 PowerShell，将直连光猫的网卡（示例为 `以太网 2`，请替换为你的实际网卡名）修改物理 MAC 为 `000729553557`，并**先设置静态 IP `192.168.1.100 / 255.255.255.0 / 网关 192.168.1.1`**：
@@ -48,7 +46,7 @@ netsh interface ip set address "以太网 2" static 192.168.1.100 255.255.255.0 
 ### 第 3 步：连接光猫并一键刷机
 1. **拔掉光猫光纤**，接通电源，网线直连电脑与光猫 **LAN3 或 LAN4 千兆口**。
    > ⚠️ **网口提示**：进入固件恢复模式（`initramfs`）阶段插 2.5G 口（`lan1`）可能会出现链路闪断，**刷机全程请优先插光猫的 LAN3 或 LAN4 口**。
-2. 等待光猫启动完成，双击运行 **`一键刷机_G7615AV5.bat`**，按提示选择 **`[1] 高大全版`** 或 **`[2] 精简版`**。
+2. 等待光猫启动完成，双击运行 **`一键刷机_G7615AV5.bat`**，按回车确认开始刷入高大全版固件。
 3. 脚本将全自动完成以下安全闭环（全程约 5~6 分钟，**期间切勿断电或拔网线**）：
    - **自动开 Telnet**：调用 V3 版 `zteOnu.exe`（移动版 `webFac` 走 **80 端口**，默认超密 `CMCCAdmin / aDm8H%MdA`）；
    - **强制全分区备份**：16 MiB 分块备份 `mtd1`~`mtd11`（255 MiB 全部分区 + `setmac` + 原厂 U-Boot `env`）至 `backups\G7615AV5_<SN>_<MAC>_<时间戳>\`，**逐块双向校验 SHA-256**；
@@ -106,7 +104,7 @@ SUMMARY: PASS=9  FAIL=0  SKIP=0  TOTAL=9
 
 - **自定义超管密码**（若某批次不是 `CMCCAdmin / aDm8H%MdA`）：
   ```powershell
-  python scripts\flash_g7615av5.py --edition full --bind-ip 192.168.1.100 --web-user <账号> --web-pass <密码>
+  python scripts\flash_g7615av5.py --bind-ip 192.168.1.100 --web-user <账号> --web-pass <密码>
   ```
 - **仅备份全分区不刷机**：双击运行 `仅备份全分区_G7615AV5.bat`。
 - **双击 `.bat` 满屏乱码 +「'xxx' 不是内部或外部命令」**：旧版 `.bat` 为 UTF-8 中文 + LF 换行，会被中文 Windows 的 `cmd`（GBK 代码页）解析错乱。请**重新下载最新仓库 ZIP / `git pull`**，新版 `.bat` 为纯 ASCII + CRLF，中文提示改由 Python 输出；也请勿用编辑器把 `.bat` 另存为其他编码或 LF 换行。
@@ -117,8 +115,8 @@ SUMMARY: PASS=9  FAIL=0  SKIP=0  TOTAL=9
   ```
 - **自行在 WSL 从源码复现编译**（与 GitHub Actions 同一套流程，Debian / Ubuntu 发行版均可；clone 下来即可直接用）：在仓库根目录打开 PowerShell 执行
   ```powershell
-  wsl -u root -- bash scripts/wsl_build_g7615av5.sh        # 精简版 + 阶段 1 过渡 initramfs → firmware\lite\
-  wsl -u root -- bash scripts/wsl_build_g7615av5_full.sh   # 高大全版 (iStore)            → firmware\full\
+  wsl -u root -- bash scripts/wsl_build_g7615av5.sh        # 阶段 1 过渡 initramfs.itb → firmware\
+  wsl -u root -- bash scripts/wsl_build_g7615av5_full.sh   # 高大全版 (无 iStore)       → firmware\
   ```
   脚本会自动安装编译依赖、拉取上游 `fxfall/ZWRT@next` 到 WSL 内的 `~/zwrt-build`，并自动切换到 WSL 普通用户编译（以 root 启动只是为了 apt 安装依赖），编译完成后把固件和 `sha256sums` 写回仓库的 `firmware\` 目录，日志在仓库根目录 `build_*.log`。首次编译要下载大量源码并构建工具链，耗时较长，请预留充足磁盘空间（建议 50 GB 以上）。装有多个 WSL 发行版时加 `-d Debian` 指定。
   > 可选环境变量：`ZWRT_SRC`（改用你本地修改过的 ZWRT 源码树）、`BUILD_DIR`、`BUILD_USER`、`JOBS`、`SKIP_DEPS=1`，详见 `scripts/wsl_build_common.sh` 开头注释。例如：`wsl -u root -- env ZWRT_SRC=/mnt/c/src/ZWRT bash scripts/wsl_build_g7615av5_full.sh`

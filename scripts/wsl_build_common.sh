@@ -1,13 +1,13 @@
 # shellcheck shell=bash
-# Shared logic for wsl_build_g7615av5.sh (Lite + transit initramfs) and
-# wsl_build_g7615av5_full.sh (Full iStore). Sourced by those scripts, not run directly.
+# Shared logic for wsl_build_g7615av5.sh (Stage-1 transit initramfs) and
+# wsl_build_g7615av5_full.sh (Full edition, no iStore). Sourced by those scripts, not run directly.
 #
 # Mirrors .github/workflows/build-zwrt-g7615av5.yml so a local WSL/Linux build produces
 # the same firmware as CI, straight from a fresh clone of this repo:
 #   1. installs the apt build dependencies (needs root or sudo; skipped once present)
 #   2. compiles as a NON-root user (OpenWrt refuses to build as root)
 #   3. clones / updates upstream fxfall/ZWRT@next in a Linux-filesystem build dir
-#   4. copies the images back into <this repo>/firmware/{lite,full}/ with the canonical
+#   4. copies the images back into <this repo>/firmware/ with the canonical
 #      names the flashing scripts expect, and regenerates sha256sums
 #
 # Optional environment overrides:
@@ -22,16 +22,20 @@
 
 # Windows PATH entries leaked into WSL (spaces, parentheses) break the OpenWrt build.
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export LANG="C.UTF-8"
+export LC_ALL="C.UTF-8"
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ZWRT_REPO="${ZWRT_REPO:-https://github.com/fxfall/ZWRT.git}"
 ZWRT_BRANCH="${ZWRT_BRANCH:-next}"
 ZWRT_SRC="${ZWRT_SRC:-}"
+WINBOX_REPO="${WINBOX_REPO:-https://github.com/LianZiZhou/luci-theme-winbox.git}"
+WINBOX_SRC="${WINBOX_SRC:-}"
 JOBS="${JOBS:-$(nproc)}"
 # Marker inside .git/ proving BUILD_DIR is a clone this script manages (safe to reset).
 ZWRT_MARKER=".git/zwrt-g7615av5-build"
 ZWRT_OUT_SUBDIR="bin/targets/zte/zx279133"
-export ZWRT_REPO ZWRT_BRANCH ZWRT_SRC JOBS ZWRT_MARKER ZWRT_OUT_SUBDIR
+export REPO_DIR ZWRT_REPO ZWRT_BRANCH ZWRT_SRC WINBOX_REPO WINBOX_SRC JOBS ZWRT_MARKER ZWRT_OUT_SUBDIR
 
 # Same package set as CI ("Install ZWRT build dependencies"), with virtual package names
 # replaced by the real ones so the "already installed?" check is accurate.
@@ -137,7 +141,9 @@ zwrt_as_builder() {
   fi
   local envs=(
     "HOME=$BUILD_HOME" "USER=$BUILD_USER" "LOGNAME=$BUILD_USER" "PATH=$PATH"
-    "BUILD_DIR=$BUILD_DIR" "JOBS=$JOBS" "ZWRT_SRC=$ZWRT_SRC" "ZWRT_REPO=$ZWRT_REPO"
+    "LANG=C.UTF-8" "LC_ALL=C.UTF-8"
+    "REPO_DIR=$REPO_DIR" "BUILD_DIR=$BUILD_DIR" "JOBS=$JOBS" "ZWRT_SRC=$ZWRT_SRC" "ZWRT_REPO=$ZWRT_REPO"
+    "WINBOX_SRC=$WINBOX_SRC" "WINBOX_REPO=$WINBOX_REPO"
     "ZWRT_BRANCH=$ZWRT_BRANCH" "ZWRT_MARKER=$ZWRT_MARKER" "ZWRT_OUT_SUBDIR=$ZWRT_OUT_SUBDIR"
   )
   if command -v runuser >/dev/null 2>&1; then
@@ -159,6 +165,7 @@ zwrt_prepare_source() {
       --exclude="/bin/" --exclude="/build_dir/" --exclude="/staging_dir/" --exclude="/tmp/" \
       --exclude="/dl/" --exclude="/feeds/" --exclude="/package/feeds/" --exclude="/.ccache/" \
       --exclude="/.config" --exclude="/.config.old" \
+      --exclude="/private-key.pem" --exclude="/public-key.pem" \
       "${ZWRT_SRC%/}/" "$BUILD_DIR/"
     # Restore exact 0644/0755 modes from the git index so Windows DrvFs 0777 modes
     # never leak into packaged rootfs files (matching a native Linux git clone).
@@ -194,8 +201,10 @@ PY
   elif [ -f "$BUILD_DIR/$ZWRT_MARKER" ]; then
     echo "[*] Updating $BUILD_DIR to $ZWRT_REPO@$ZWRT_BRANCH (keeping dl/, staging_dir/ and build_dir/ for a faster rebuild)"
     git -C "$BUILD_DIR" fetch --depth 1 "$ZWRT_REPO" "$ZWRT_BRANCH"
-    # Also reverts the previous run's edits (fs.mk fix, appended iStore feeds).
+    # Also reverts the previous run's edits (fs.mk fix, appended extra feeds, custom overlay).
     git -C "$BUILD_DIR" reset --hard FETCH_HEAD
+    git -C "$BUILD_DIR" clean -fd -e package/feeds package/
+    rm -rf "$BUILD_DIR/files"
   elif [ -z "$(ls -A "$BUILD_DIR")" ]; then
     echo "[*] Cloning $ZWRT_REPO@$ZWRT_BRANCH into $BUILD_DIR"
     git clone --depth 1 -b "$ZWRT_BRANCH" "$ZWRT_REPO" "$BUILD_DIR"
@@ -213,23 +222,57 @@ EOF
   if git -C "$BUILD_DIR" rev-parse --git-dir >/dev/null 2>&1; then
     echo "[+] ZWRT source: $(git -C "$BUILD_DIR" log -1 --format='%h %s (%cd)' --date=short)"
   fi
+
+  # Link shared dl/ and .ccache/ across build directories when configured or present
+  local sdl="${SHARED_DL_DIR:-}" scc="${SHARED_CCACHE_DIR:-}"
+  if [ -z "$sdl" ] && [ -d "$HOME/zwrt-shared-dl" ]; then sdl="$HOME/zwrt-shared-dl"; fi
+  if [ -z "$scc" ] && [ -d "$HOME/zwrt-shared-ccache" ]; then scc="$HOME/zwrt-shared-ccache"; fi
+  if [ -n "$sdl" ]; then
+    mkdir -p "$sdl"
+    if [ -d "$BUILD_DIR/dl" ] && [ ! -L "$BUILD_DIR/dl" ]; then
+      cp -rn "$BUILD_DIR/dl/." "$sdl/" 2>/dev/null || true
+      rm -rf "$BUILD_DIR/dl"
+    fi
+    ln -snf "$sdl" "$BUILD_DIR/dl"
+    echo "[+] Shared dl/ cache    : $BUILD_DIR/dl -> $sdl"
+  fi
+  if [ -n "$scc" ]; then
+    mkdir -p "$scc"
+    if [ -d "$BUILD_DIR/.ccache" ] && [ ! -L "$BUILD_DIR/.ccache" ]; then
+      cp -rn "$BUILD_DIR/.ccache/." "$scc/" 2>/dev/null || true
+      rm -rf "$BUILD_DIR/.ccache"
+    fi
+    ln -snf "$scc" "$BUILD_DIR/.ccache"
+    CCACHE_DIR="$scc" ccache -M 10G >/dev/null 2>&1 || true
+    echo "[+] Shared .ccache/ dir : $BUILD_DIR/.ccache -> $scc"
+  fi
 }
 
 # ---------------------------------------------------------------------------------------
 
-# Copy one build output (glob, relative to the OpenWrt bin dir) to firmware/<edition>/<name>.
-zwrt_collect() {  # $1 = edition dir, $2 = glob, $3 = canonical file name
-  local out="$REPO_DIR/firmware/$1" matches
+# Copy one build output (glob, relative to the OpenWrt bin dir) to firmware/<subdir>/<name>.
+zwrt_collect() {  # $1 = subdir (or . for flat firmware/), $2 = glob, $3 = canonical file name
+  local sub="$1" out matches
+  if [ "$sub" = "." ] || [ -z "$sub" ]; then
+    out="$REPO_DIR/firmware"
+  else
+    out="$REPO_DIR/firmware/$sub"
+  fi
   mapfile -t matches < <(compgen -G "$BUILD_DIR/$ZWRT_OUT_SUBDIR/$2" || true)
   [ "${#matches[@]}" -ge 1 ] || zwrt_die "Build finished but no '$2' was produced in $BUILD_DIR/$ZWRT_OUT_SUBDIR"
   [ "${#matches[@]}" -eq 1 ] || echo "[!] Several files match '$2', using ${matches[-1]##*/}"
   mkdir -p "$out"
   cp -f "${matches[-1]}" "$out/$3"
-  echo "[+] firmware/$1/$3  <-  ${matches[-1]##*/}"
+  echo "[+] ${out#$REPO_DIR/}/$3  <-  ${matches[-1]##*/}"
 }
 
-zwrt_finish_collect() {  # $1 = edition dir
-  local out="$REPO_DIR/firmware/$1"
+zwrt_finish_collect() {  # $1 = subdir (or . for flat firmware/)
+  local sub="${1:-.}" out
+  if [ "$sub" = "." ] || [ -z "$sub" ]; then
+    out="$REPO_DIR/firmware"
+  else
+    out="$REPO_DIR/firmware/$sub"
+  fi
   (cd "$out" && sha256sum zwrt-* > sha256sums)
   # Started as root on a Linux-filesystem checkout: hand the files back to the repo owner.
   if [ "$(id -u)" -eq 0 ]; then
@@ -255,6 +298,15 @@ zwrt_main() {
   zwrt_log "[1/4] Build dependencies"
   zwrt_install_deps
   zwrt_pick_build_user
+
+  local lock_file="$BUILD_HOME/.zwrt-build.lock"
+  if command -v flock >/dev/null 2>&1; then
+    exec 9>"$lock_file"
+    if ! flock -n 9; then
+      echo "[*] Another build is currently using $BUILD_DIR; waiting for lock $lock_file ..."
+      flock 9
+    fi
+  fi
 
   zwrt_log "[2/4] ZWRT source"
   zwrt_as_builder zwrt_prepare_source
