@@ -212,7 +212,7 @@ luci-app-package-manager - 26.351.13863~58445ea
 luci-app-ttyd - 26.351.13863~58445ea
 luci-app-usteer - 26.351.13863~58445ea
 luci-app-zte-fttr - 1.0.0-r9
-luci-app-zte-mesh - 3.0.0-r10
+luci-app-zte-mesh - 3.0.0-r11
 luci-app-zte-pon - 3.0.0-r43
 luci-app-zte-sqm - 2.2.0-r12
 luci-base - 26.351.13863~58445ea

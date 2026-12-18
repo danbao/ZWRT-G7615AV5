@@ -310,7 +310,7 @@ luci-app-wol - 26.351.13863~58445ea
 luci-app-zte-audit - 1.0.0-r5
 luci-app-zte-fttr - 1.0.0-r9
 luci-app-zte-iptv - 2.0.0-r13
-luci-app-zte-mesh - 3.0.0-r10
+luci-app-zte-mesh - 3.0.0-r11
 luci-app-zte-pon - 3.0.0-r43
 luci-app-zte-sqm - 2.2.0-r12
 luci-base - 26.351.13863~58445ea
