@@ -20,6 +20,15 @@
 #   BUILD_DIR=/path   build tree, must be on a Linux filesystem (default ~BUILD_USER/zwrt-build)
 #   JOBS=N            parallel make jobs   (default: nproc)
 #   SKIP_DEPS=1       don't check / install apt build dependencies
+#   HONK_PKGS_REPO    daeuniverse openwrt-packages URL
+#   HONK_PKGS_SRC     local checkout of daeuniverse/openwrt-packages (optional)
+#   HONK_REPO         daeuniverse/honk URL
+#   HONK_SRC_LOCAL    local checkout of daeuniverse/honk (optional)
+#   HONK_GIT_TAG      honk git tag (default v0.1.0-beta.7)
+#   HONK_VERSION      honk apk version (default 0.1.0_beta7)
+#   VANTAGE_REPO      anothaDev/luci-theme-vantage URL
+#   VANTAGE_REF       luci-theme-vantage git ref (default v1.3.9)
+#   VANTAGE_SRC       local checkout of luci-theme-vantage (optional)
 
 # Windows PATH entries leaked into WSL (spaces, parentheses) break the OpenWrt build.
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -32,18 +41,29 @@ ZWRT_BRANCH="${ZWRT_BRANCH:-next}"
 ZWRT_SRC="${ZWRT_SRC:-}"
 WINBOX_REPO="${WINBOX_REPO:-https://github.com/LianZiZhou/luci-theme-winbox.git}"
 WINBOX_SRC="${WINBOX_SRC:-}"
+HONK_PKGS_REPO="${HONK_PKGS_REPO:-https://github.com/daeuniverse/openwrt-packages.git}"
+HONK_PKGS_SRC="${HONK_PKGS_SRC:-}"
+HONK_REPO="${HONK_REPO:-https://github.com/daeuniverse/honk.git}"
+HONK_SRC_LOCAL="${HONK_SRC_LOCAL:-}"
+HONK_GIT_TAG="${HONK_GIT_TAG:-v0.1.0-beta.7}"
+HONK_VERSION="${HONK_VERSION:-0.1.0_beta7}"
+VANTAGE_REPO="${VANTAGE_REPO:-https://github.com/anothaDev/luci-theme-vantage.git}"
+VANTAGE_REF="${VANTAGE_REF:-v1.3.9}"
+VANTAGE_SRC="${VANTAGE_SRC:-}"
 JOBS="${JOBS:-$(nproc)}"
 # Marker inside .git/ proving BUILD_DIR is a clone this script manages (safe to reset).
 ZWRT_MARKER=".git/zwrt-g7615av5-build"
 ZWRT_OUT_SUBDIR="bin/targets/zte/zx279133"
-export REPO_DIR ZWRT_REPO ZWRT_BRANCH ZWRT_SRC WINBOX_REPO WINBOX_SRC JOBS ZWRT_MARKER ZWRT_OUT_SUBDIR
+export REPO_DIR ZWRT_REPO ZWRT_BRANCH ZWRT_SRC WINBOX_REPO WINBOX_SRC \
+  HONK_PKGS_REPO HONK_PKGS_SRC HONK_REPO HONK_SRC_LOCAL HONK_GIT_TAG HONK_VERSION \
+  VANTAGE_REPO VANTAGE_REF VANTAGE_SRC JOBS ZWRT_MARKER ZWRT_OUT_SUBDIR
 
 # Same package set as CI ("Install ZWRT build dependencies"), with virtual package names
 # replaced by the real ones so the "already installed?" check is accurate.
 ZWRT_DEPS=(
   ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential
   bzip2 ccache clang cmake cpio curl device-tree-compiler fastjar flex gawk gettext
-  git libgnutls28-dev gperf haveged help2man intltool libelf-dev libglib2.0-dev
+  git libgnutls28-dev gperf haveged help2man intltool libbpf-dev libclang-dev libelf-dev libglib2.0-dev
   libgmp-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev
   libreadline-dev libssl-dev libtool libyaml-dev lld llvm lrzsz
   ninja-build p7zip p7zip-full patch pkgconf python3 python3-pip python3-ply
@@ -134,17 +154,29 @@ zwrt_pick_build_user() {
 # Run the named shell functions as BUILD_USER inside BUILD_DIR. The function definitions
 # are passed inline, so the build user never needs read access to this repo's checkout.
 zwrt_as_builder() {
-  local script
+  local script cargo_home rustup_home builder_path
+  cargo_home="${CARGO_HOME:-$BUILD_HOME/.cargo}"
+  rustup_home="${RUSTUP_HOME:-$BUILD_HOME/.rustup}"
+  builder_path="$PATH"
+  case ":$builder_path:" in
+    *":$cargo_home/bin:"*) ;;
+    *) builder_path="$cargo_home/bin:$builder_path" ;;
+  esac
   script="set -euo pipefail; umask 022; $(declare -f); $(printf '%s; ' "$@")"
   if [ "$(id -u)" -ne 0 ]; then
-    bash -c "$script"
+    CARGO_HOME="$cargo_home" RUSTUP_HOME="$rustup_home" PATH="$builder_path" bash -c "$script"
     return
   fi
   local envs=(
-    "HOME=$BUILD_HOME" "USER=$BUILD_USER" "LOGNAME=$BUILD_USER" "PATH=$PATH"
+    "HOME=$BUILD_HOME" "USER=$BUILD_USER" "LOGNAME=$BUILD_USER" "PATH=$builder_path"
+    "CARGO_HOME=$cargo_home" "RUSTUP_HOME=$rustup_home"
     "LANG=C.UTF-8" "LC_ALL=C.UTF-8"
     "REPO_DIR=$REPO_DIR" "BUILD_DIR=$BUILD_DIR" "JOBS=$JOBS" "ZWRT_SRC=$ZWRT_SRC" "ZWRT_REPO=$ZWRT_REPO"
     "WINBOX_SRC=$WINBOX_SRC" "WINBOX_REPO=$WINBOX_REPO"
+    "HONK_PKGS_REPO=$HONK_PKGS_REPO" "HONK_PKGS_SRC=$HONK_PKGS_SRC"
+    "HONK_REPO=$HONK_REPO" "HONK_SRC_LOCAL=$HONK_SRC_LOCAL"
+    "HONK_GIT_TAG=$HONK_GIT_TAG" "HONK_VERSION=$HONK_VERSION"
+    "VANTAGE_REPO=$VANTAGE_REPO" "VANTAGE_REF=$VANTAGE_REF" "VANTAGE_SRC=$VANTAGE_SRC"
     "ZWRT_BRANCH=$ZWRT_BRANCH" "ZWRT_MARKER=$ZWRT_MARKER" "ZWRT_OUT_SUBDIR=$ZWRT_OUT_SUBDIR"
   )
   if command -v runuser >/dev/null 2>&1; then
@@ -291,6 +323,64 @@ zwrt_add_third_feed() {
   if ! grep -q '^src-git third ' feeds.conf.default; then
     echo 'src-git third https://github.com/jjm2473/openwrt-third.git;main' >> feeds.conf.default
   fi
+}
+
+# Install the pinned Rust stable + nightly eBPF toolchains and bpf-linker for honk.
+zwrt_ensure_honk_rust_toolchain() {
+  local honk_src="$1"
+  local stable_channel ebpf_channel bpf_ver bpf_sha tmp_linker
+  export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+  export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+  case ":$PATH:" in
+    *":$CARGO_HOME/bin:"*) ;;
+    *) export PATH="$CARGO_HOME/bin:$PATH" ;;
+  esac
+  mkdir -p "$CARGO_HOME/bin"
+
+  [ -f "$honk_src/rust-toolchain.toml" ] || zwrt_die "Missing $honk_src/rust-toolchain.toml"
+  [ -f "$honk_src/crates/honk-ebpf/rust-toolchain.toml" ] || zwrt_die "Missing $honk_src/crates/honk-ebpf/rust-toolchain.toml"
+  [ -f "$honk_src/.github/ci/pins.env" ] || zwrt_die "Missing $honk_src/.github/ci/pins.env"
+
+  stable_channel="$(sed -n 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$honk_src/rust-toolchain.toml" | head -n 1)"
+  ebpf_channel="$(sed -n 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$honk_src/crates/honk-ebpf/rust-toolchain.toml" | head -n 1)"
+  bpf_ver="$(sed -n 's/^BPF_LINKER_VERSION=//p' "$honk_src/.github/ci/pins.env" | tr -d '"' | head -n 1)"
+  bpf_sha="$(sed -n 's/^BPF_LINKER_SHA256=//p' "$honk_src/.github/ci/pins.env" | tr -d '"' | head -n 1)"
+
+  [ -n "$stable_channel" ] || zwrt_die "Failed to parse stable Rust channel from $honk_src/rust-toolchain.toml"
+  [ -n "$ebpf_channel" ] || zwrt_die "Failed to parse eBPF Rust channel from $honk_src/crates/honk-ebpf/rust-toolchain.toml"
+  [ -n "$bpf_ver" ] || zwrt_die "Failed to parse BPF_LINKER_VERSION from $honk_src/.github/ci/pins.env"
+
+  if ! command -v rustup >/dev/null 2>&1; then
+    echo "[*] Installing rustup into $CARGO_HOME / $RUSTUP_HOME"
+    curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs \
+      | sh -s -- -y --profile minimal --default-toolchain none --no-modify-path
+  fi
+
+  echo "[*] Ensuring Rust $stable_channel (+ aarch64-unknown-linux-musl) and $ebpf_channel"
+  rustup toolchain install "$stable_channel" --profile minimal --component rustfmt,clippy
+  rustup target add aarch64-unknown-linux-musl --toolchain "$stable_channel"
+  rustup toolchain install "$ebpf_channel" --profile minimal --component rust-src,llvm-tools
+
+  if command -v bpf-linker >/dev/null 2>&1 && bpf-linker --version 2>/dev/null | grep -Fq "$bpf_ver"; then
+    echo "[+] bpf-linker $bpf_ver already installed"
+  elif [ "$(uname -m)" = "x86_64" ]; then
+    [ -n "$bpf_sha" ] || zwrt_die "Missing BPF_LINKER_SHA256 in $honk_src/.github/ci/pins.env"
+    tmp_linker="$(mktemp)"
+    echo "[*] Downloading prebuilt bpf-linker v$bpf_ver (x86_64-unknown-linux-musl)"
+    curl -fsSL --retry 3 -o "$tmp_linker" \
+      "https://github.com/aya-rs/bpf-linker/releases/download/v${bpf_ver}/bpf-linker-x86_64-unknown-linux-musl.tar.zst"
+    echo "${bpf_sha}  ${tmp_linker}" | sha256sum -c -
+    zstd -dc "$tmp_linker" | tar -xf - -C "$CARGO_HOME/bin"
+    rm -f "$tmp_linker"
+  else
+    echo "[*] Installing bpf-linker v$bpf_ver via cargo install (host $(uname -m))"
+    cargo "+$stable_channel" install --locked bpf-linker --version "$bpf_ver"
+  fi
+
+  rustup --version
+  rustc "+$stable_channel" --version
+  rustc "+$ebpf_channel" --version
+  bpf-linker --version
 }
 
 # Build the sysupgrade image for the .config in place.

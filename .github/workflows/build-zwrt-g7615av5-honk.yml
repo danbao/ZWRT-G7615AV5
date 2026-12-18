@@ -1,0 +1,363 @@
+name: Build ZWRT G7615AV5 (Honk Hardened)
+
+on:
+  workflow_dispatch:
+    inputs:
+      honk_git_tag:
+        description: 'daeuniverse/honk release tag'
+        required: false
+        default: 'v0.1.0-beta.7'
+        type: string
+      honk_version:
+        description: 'honk apk package version'
+        required: false
+        default: '0.1.0_beta7'
+        type: string
+      vantage_ref:
+        description: 'anothaDev/luci-theme-vantage git ref'
+        required: false
+        default: 'v1.3.9'
+        type: string
+      publish_release:
+        description: 'Publish GitHub Release with built Honk firmware'
+        required: false
+        default: false
+        type: boolean
+      commit_firmware:
+        description: 'Also commit built Honk firmware into firmware/honk/'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-zwrt-g7615av5-honk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build zte_g7615av5 (Honk Hardened)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+
+    steps:
+      - name: Checkout ZWRT-G7615AV5 toolkit
+        uses: actions/checkout@v4
+        with:
+          path: toolkit
+
+      - name: Free disk space on runner
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/boost
+          sudo docker image prune --all --force || true
+          df -h
+
+      - name: Install ZWRT & honk build dependencies
+        run: |
+          sudo apt-get update -y
+          PKGS=(
+            ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential
+            bzip2 ccache clang cmake cpio curl device-tree-compiler fastjar flex gawk gettext
+            git libgnutls28-dev gperf haveged help2man intltool libbpf-dev libclang-dev libelf-dev
+            libglib2.0-dev libgmp-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev
+            libpython3-dev libreadline-dev libssl-dev libtool libyaml-dev lld llvm lrzsz
+            ninja-build p7zip p7zip-full patch pkgconf python3 python3-pip python3-ply
+            python3-docutils python3-pyelftools qemu-utils re2c rsync scons squashfs-tools
+            subversion swig texinfo unzip vim wget xmlto xxd zlib1g-dev zstd file
+            gcc-multilib g++-multilib lib32gcc-s1 libc6-dev-i386
+          )
+          AVAIL=()
+          for p in "${PKGS[@]}"; do
+            if apt-cache show "$p" >/dev/null 2>&1; then
+              AVAIL+=("$p")
+            fi
+          done
+          sudo apt-get install -y "${AVAIL[@]}"
+
+      - name: Clone vhu231/ZWRT-Mod (next)
+        run: |
+          git clone --depth 1 -b next https://github.com/vhu231/ZWRT-Mod.git zwrt
+          cd zwrt
+          SHORT_SHA=$(git rev-parse --short=10 HEAD)
+          COMMIT_MSG=$(git log -1 --pretty=%s)
+          echo "UPSTREAM_SHA=${SHORT_SHA}" >> "$GITHUB_ENV"
+          echo "UPSTREAM_MSG=${COMMIT_MSG}" >> "$GITHUB_ENV"
+          echo "Cloned vhu231/ZWRT-Mod@next (${SHORT_SHA}): ${COMMIT_MSG}"
+
+      - name: Restore dl/ source downloads
+        id: cache-dl
+        uses: actions/cache/restore@v4
+        with:
+          path: zwrt/dl
+          key: zwrt-dl-g7615av5-${{ hashFiles('zwrt/feeds.conf.default') }}
+          restore-keys: |
+            zwrt-dl-g7615av5-
+
+      - name: Restore ccache compiler cache
+        id: cache-ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: zwrt/.ccache
+          key: zwrt-honk-ccache-g7615av5-${{ env.UPSTREAM_SHA }}
+          restore-keys: |
+            zwrt-honk-ccache-g7615av5-
+
+      - name: Restore host tools & cross-toolchain
+        id: cache-toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            zwrt/staging_dir/host
+            zwrt/staging_dir/hostpkg
+            zwrt/staging_dir/toolchain-*
+          key: zwrt-honk-toolchain-g7615av5-${{ hashFiles('zwrt/tools/**', 'zwrt/toolchain/**', 'zwrt/include/toolchain-build.mk') }}
+
+      - name: Restore Cargo crate cache
+        id: cache-cargo
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: zwrt-honk-cargo-${{ inputs.honk_git_tag }}
+          restore-keys: |
+            zwrt-honk-cargo-
+
+      - name: Configure ccache & refresh toolchain stamps
+        run: |
+          mkdir -p zwrt/.ccache
+          CCACHE_DIR="$PWD/zwrt/.ccache" ccache -M 2G
+          CCACHE_DIR="$PWD/zwrt/.ccache" ccache -z
+          if [ "${{ steps.cache-toolchain.outputs.cache-hit }}" = "true" ]; then
+            echo "Toolchain cache hit! Refreshing stamp timestamps..."
+            find zwrt/staging_dir/host/stamp zwrt/staging_dir/toolchain-*/stamp -type f -exec touch {} + 2>/dev/null || true
+          fi
+
+      - name: Build Hardened Honk edition
+        env:
+          HONK_GIT_TAG: ${{ inputs.honk_git_tag }}
+          HONK_VERSION: ${{ inputs.honk_version }}
+          VANTAGE_REF: ${{ inputs.vantage_ref }}
+        run: |
+          cd zwrt
+          export BUILD_DIR="$PWD"
+          export CARGO_HOME="$HOME/.cargo"
+          export RUSTUP_HOME="$HOME/.rustup"
+          # Source script to define build_honk without invoking zwrt_main
+          ( . ../toolkit/scripts/wsl_build_g7615av5_honk.sh; build_honk )
+          CCACHE_DIR="$PWD/.ccache" ccache -s || true
+
+          mkdir -p ../release_assets
+          cp -v bin/targets/zte/zx279133/*g7615av5*squashfs-sysupgrade.bin ../release_assets/zwrt-g7615av5-honk-squashfs-sysupgrade.bin
+          cp -v bin/targets/zte/zx279133/*g7615av5*.manifest ../release_assets/zwrt-g7615av5-honk.manifest
+
+      - name: Verify BTF kernel, slot limits & package manifest
+        run: |
+          set -euo pipefail
+          MANIFEST="release_assets/zwrt-g7615av5-honk.manifest"
+          SYSUPGRADE="release_assets/zwrt-g7615av5-honk-squashfs-sysupgrade.bin"
+
+          grep -q '^CONFIG_KERNEL_DEBUG_INFO_BTF=y$' zwrt/.config || {
+            echo "::error::CONFIG_KERNEL_DEBUG_INFO_BTF=y missing from zwrt/.config"
+            exit 1
+          }
+
+          VMLINUX="$(find zwrt/build_dir/target-*/linux-zte_zx279133/linux-* -maxdepth 1 -name vmlinux -print -quit)"
+          [ -n "$VMLINUX" ] && [ -f "$VMLINUX" ] || {
+            echo "::error::vmlinux not found in build_dir"
+            exit 1
+          }
+          KCONFIG="$(dirname "$VMLINUX")/.config"
+          grep -q '^CONFIG_DEBUG_INFO_BTF=y$' "$KCONFIG" || {
+            echo "::error::CONFIG_DEBUG_INFO_BTF=y missing from $KCONFIG"
+            exit 1
+          }
+          readelf -S "$VMLINUX" | grep '\.BTF' >/dev/null || {
+            echo "::error::.BTF ELF section missing in $VMLINUX"
+            exit 1
+          }
+          echo "[+] Verified CONFIG_DEBUG_INFO_BTF=y and .BTF ELF section in $VMLINUX"
+
+          KERNEL_BYTES="$(tar -tvf "$SYSUPGRADE" 2>/dev/null | awk '/\/kernel$/ && !seen {print $3; seen=1}')"
+          if [ -n "${KERNEL_BYTES}" ]; then
+            echo "[+] Sysupgrade kernel payload size: ${KERNEL_BYTES} bytes"
+            [ "${KERNEL_BYTES}" -le 33030144 ] || {
+              echo "::error::Kernel payload ${KERNEL_BYTES} exceeds 32256 KiB safety bound"
+              exit 1
+            }
+          fi
+
+          REQUIRED_PKGS=(
+            honk
+            luci-app-honk
+            luci-lib-daeuniverse
+            vmlinux-btf-builtin
+            tailscale
+            luci-app-tailscale-community
+            luci-theme-vantage
+            luci-app-vantage
+            luci-app-vantage-tailscale
+            luci-theme-argon
+            luci-ssl-openssl
+            luci-app-zte-iptv
+            luci-app-diskman
+            luci-app-vlmcsd
+            vlmcsd
+            kmod-tcp-bbr
+            kmod-veth
+            kmod-sched-core
+            kmod-sched-bpf
+            kmod-nft-core
+            kmod-nft-queue
+            kmod-nfnetlink-queue
+            v2ray-geoip
+            v2ray-geosite
+            kmod-npu-tun
+          )
+          for pkg in "${REQUIRED_PKGS[@]}"; do
+            grep -qE "^${pkg} - " "$MANIFEST" || {
+              echo "::error::Required package missing from manifest: ${pkg}"
+              exit 1
+            }
+          done
+
+          FORBIDDEN_PKGS=(
+            luci-app-prism
+            luci-app-flowproxy
+            luci-app-lumen
+            luci-app-samba4
+            samba4-server
+            autosamba
+            wsdd2
+            avahi-dbus-daemon
+            luci-app-vsftpd
+            vsftpd
+            luci-app-cifs-mount
+            kmod-fs-cifs
+            luci-app-upnp
+            miniupnpd-nftables
+            luci-app-openvpn-server
+            openvpn-openssl
+            luci-app-filetransfer
+            luci-lib-ipkg
+            luci-theme-winbox
+            luci-app-zte-audit
+            zte-audit
+            luci-app-ddns
+            ddns-scripts
+            luci-app-wol
+            etherwake
+            luci-app-ramfree
+            btrfs-progs
+          )
+          for pkg in "${FORBIDDEN_PKGS[@]}"; do
+            if grep -qE "^${pkg} - " "$MANIFEST"; then
+              echo "::error::Stripped attack-surface package unexpectedly present in manifest: ${pkg}"
+              exit 1
+            fi
+          done
+
+          SYSUPGRADE_SIZE="$(stat -c %s "$SYSUPGRADE")"
+          PKG_COUNT="$(wc -l < "$MANIFEST")"
+          echo "[+] Manifest gate passed (${PKG_COUNT} packages, sysupgrade ${SYSUPGRADE_SIZE} bytes)"
+          {
+            echo "### ZWRT G7615AV5 Honk Hardened Build Summary"
+            echo ""
+            echo "- Upstream: \`vhu231/ZWRT-Mod@next\` (\`${UPSTREAM_SHA}\`: ${UPSTREAM_MSG})"
+            echo "- honk: \`${{ inputs.honk_git_tag }}\` (\`${{ inputs.honk_version }}\`), Vantage: \`${{ inputs.vantage_ref }}\`"
+            echo "- Kernel \`.BTF\` section: verified (\`CONFIG_DEBUG_INFO_BTF=y\`)"
+            echo "- Sysupgrade image size: \`${SYSUPGRADE_SIZE}\` bytes (${PKG_COUNT} packages)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save dl/ source downloads
+        if: ${{ always() && steps.cache-dl.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: zwrt/dl
+          key: ${{ steps.cache-dl.outputs.cache-primary-key }}
+
+      - name: Save ccache compiler cache
+        if: ${{ always() && steps.cache-ccache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: zwrt/.ccache
+          key: ${{ steps.cache-ccache.outputs.cache-primary-key }}
+
+      - name: Save host tools & cross-toolchain
+        if: ${{ always() && steps.cache-toolchain.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            zwrt/staging_dir/host
+            zwrt/staging_dir/hostpkg
+            zwrt/staging_dir/toolchain-*
+          key: ${{ steps.cache-toolchain.outputs.cache-primary-key }}
+
+      - name: Save Cargo crate cache
+        if: ${{ always() && steps.cache-cargo.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ steps.cache-cargo.outputs.cache-primary-key }}
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd release_assets
+          sha256sum * > SHA256SUMS.txt
+          ls -lh
+          cat SHA256SUMS.txt
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: zwrt-g7615av5-honk-${{ env.UPSTREAM_SHA }}
+          path: release_assets/*
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: ${{ inputs.publish_release == true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG="v$(date -u +%Y.%m.%d)-honk-${UPSTREAM_SHA}"
+          NOTES=$(cat <<EOF
+          ## ZWRT for ZTE ZXHN G7615AV5 - Honk Hardened (${TAG})
+
+          - **源码**：\`vhu231/ZWRT-Mod@next\` (\`${UPSTREAM_SHA}\`: ${UPSTREAM_MSG})
+          - **版本定位**：精简安全加固主光猫配方（开启内核内建 BTF，内置 \`honk\` \`${{ inputs.honk_git_tag }}\` + \`doona\` UI、\`Tailscale\`、\`Vantage\` 主题与仪表盘 + \`Argon\`、IPTV、Diskman、\`vlmcsd\`、BBR、HTTPS LuCI；移除 Samba4 / vsftpd / UPnP / OpenVPN / Prism / FlowProxy / Lumen / WinBox 等组件）
+          EOF
+          )
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" release_assets/* --clobber
+          else
+            gh release create "${TAG}" release_assets/* \
+              --title "ZWRT G7615AV5 ${TAG} (Honk Hardened)" \
+              --notes "${NOTES}"
+          fi
+
+      - name: Commit updated Honk firmware into firmware/honk/
+        if: ${{ inputs.commit_firmware == true }}
+        run: |
+          cd toolkit
+          mkdir -p firmware/honk
+
+          cp -f ../release_assets/zwrt-g7615av5-honk-squashfs-sysupgrade.bin firmware/honk/zwrt-zte-zx279133-zte_g7615av5-honk-squashfs-sysupgrade.bin
+          cp -f ../release_assets/zwrt-g7615av5-honk.manifest firmware/honk/zwrt-zte-zx279133-zte_g7615av5-honk.manifest
+          (cd firmware/honk && sha256sum zwrt-* > sha256sums)
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A firmware/honk/
+          if git diff --cached --quiet; then
+            echo "No Honk firmware changes to commit."
+          else
+            git commit -m "chore(firmware): auto-update Honk Hardened from vhu231/ZWRT-Mod@${UPSTREAM_SHA} [skip ci]"
+            git pull --rebase origin "${{ github.ref_name }}"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi
