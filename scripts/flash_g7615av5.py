@@ -66,6 +66,9 @@ WRITE_SIZE = 2048
 MAX_INITRAMFS_SIZE = 20 * 1024 * 1024
 
 
+EDITION_NAMES = {"full": "高大全版（主光猫）", "lite": "Lite 版（从光猫）"}
+
+
 def make_bootcmd(initramfs_flash_addr: int, initramfs_read_len: int) -> str:
     if initramfs_flash_addr == 0x1700000:
         return ZWRT_BOOTCMD
@@ -719,7 +722,7 @@ def main():
     parser.add_argument("--bootweb-ctl", default=str(REPO_ROOT / "tools" / "zx_bootweb_ctl"))
     parser.add_argument("--zx-recv", default=str(REPO_ROOT / "tools" / "zx_recv.b64"))
     parser.add_argument("--fw-dir", default=str(REPO_ROOT / "firmware"))
-    parser.add_argument("--edition", choices=["full"], default="full", help="Firmware edition (only full is distributed)")
+    parser.add_argument("--edition", choices=["full", "lite"], default="full", help="Firmware edition: full = FTTR master / main router, lite = FTTR slave")
     parser.add_argument("--backup-dir", default="", help="Existing verified backup dir (if empty, runs mandatory backup first)")
     parser.add_argument("--skip-backup", action="store_true", help="Skip Stage 0 backup (only recommended if you already backed up)")
     parser.add_argument("--out-root", default=str(REPO_ROOT / "backups"), help="Root dir for automatic Stage 0 backup")
@@ -744,9 +747,9 @@ def main():
     print(f"[+] Local bind IP: {local_ip}")
 
     fw_dir = Path(args.fw_dir)
+    edition_dirs = [fw_dir / "lite"] if args.edition == "lite" else [fw_dir, fw_dir / "full"]
     sysupgrade_candidates = sorted(
-        list(fw_dir.glob("*g7615av5*squashfs-sysupgrade.bin"))
-        + list((fw_dir / "full").glob("*g7615av5*squashfs-sysupgrade.bin"))
+        p for d in edition_dirs for p in d.glob("*g7615av5*squashfs-sysupgrade.bin")
     )
     initramfs_candidates = sorted(
         list(fw_dir.glob("*g7615av5*initramfs*.itb"))
@@ -756,9 +759,9 @@ def main():
 
     if not bootweb_only:
         if not sysupgrade_candidates:
-            raise FileNotFoundError(f"Missing *g7615av5*squashfs-sysupgrade.bin in {fw_dir}")
+            raise FileNotFoundError(f"Missing *g7615av5*squashfs-sysupgrade.bin in {edition_dirs[0]}")
         sysupgrade_path = sysupgrade_candidates[-1]
-        print("[+] Selected edition: FULL")
+        print(f"[+] Selected edition: {args.edition.upper()}")
         print(f"[+] Sysupgrade: {sysupgrade_path.name} ({sysupgrade_path.stat().st_size} bytes, {sysupgrade_path.stat().st_size/1048576:.2f} MiB)")
     else:
         sysupgrade_path = sysupgrade_candidates[-1] if sysupgrade_candidates else None
@@ -770,7 +773,7 @@ def main():
         verify_permanent_zwrt(args.ip, bind_ip=local_ip)
         print("\n[SUCCESS] ZTE ZXHN G7615AV5 flashed to ZWRT (legacy 217 MiB layout)! Web UI: http://192.168.1.1 (root / no password)")
         if args.menu:
-            print("\n[完成] 本台 G7615AV5 已刷入 ZWRT 高大全版！管理地址: http://192.168.1.1")
+            print(f"\n[完成] 本台 G7615AV5 已刷入 ZWRT {EDITION_NAMES[args.edition]}！管理地址: http://192.168.1.1")
         return
 
     # === Default ZTE-BootWeb Workflow ===
@@ -837,7 +840,7 @@ def main():
     print("\n[SUCCESS] ZTE ZXHN G7615AV5 flashed to ZWRT via ZTE-BootWeb! Web UI: http://192.168.1.1 (root / no password)")
     print("          Recovery Console: hold WiFi/LED button on power-on, or run 'zte-boot bootweb && reboot' in SSH.")
     if args.menu:
-        print("\n[完成] 本台 G7615AV5 已通过 ZTE-BootWeb 成功刷入 ZWRT 高大全版！管理地址: http://192.168.1.1")
+        print(f"\n[完成] 本台 G7615AV5 已通过 ZTE-BootWeb 成功刷入 ZWRT {EDITION_NAMES[args.edition]}！管理地址: http://192.168.1.1")
         print("       日后随时按住机身 WiFi/LED 键插电，或在 SSH 执行 zte-boot bootweb && reboot 即可回到 BootWeb 恢复台。")
 
 

@@ -1,0 +1,32 @@
+#!/bin/sh
+# Lite edition = FTTR slave. Without a master on the PON port this unit is an
+# ordinary router (192.168.1.1, DHCP server). zte-fttr-slave watches the PON port
+# and, once it finds a ZWRT master there, turns the unit into an access point.
+# Done once after flashing and again after a factory reset; changes made later in
+# LuCI survive sysupgrade.
+
+[ -f /etc/config/pon ] || exit 0
+[ "$(uci -q get pon.main.edition_default)" = 1 ] && exit 0
+
+uci -q batch <<-'EOI'
+	set pon.main.enabled='1'
+	set pon.main.mode='gpon'
+	set pon.main.fttr_slave='1'
+	set pon.main.edition_default='1'
+	commit pon
+EOI
+
+# Daisy chain: another slave on this unit's own FTTR port joins the same network
+[ ! -f /etc/config/zte_fttr ] || uci -q batch <<-'EOI'
+	set zte_fttr.global.enabled='1'
+	commit zte_fttr
+EOI
+
+# Tell several slaves apart in the DHCP lease list of the master
+mac=$(tr -d : < /sys/class/net/lan1/address 2>/dev/null | tr "a-f" "A-F")
+if [ ${#mac} -eq 12 ]; then
+	uci -q set system.@system[0].hostname="ZWRT-Slave-${mac#????????}"
+	uci -q commit system
+fi
+
+exit 0

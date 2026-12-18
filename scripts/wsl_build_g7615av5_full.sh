@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build ZWRT for ZTE ZXHN G7615AV5 from source: Full edition (no iStore).
+# Build ZWRT for ZTE ZXHN G7615AV5 from source: Full edition (FTTR master, no iStore).
 # Same recipe as the "Build Stage 2" step of .github/workflows/build-zwrt-g7615av5.yml.
 # Only sysupgrade.bin is built; Stage 1 flashing uses the compact transit initramfs.itb.
 #
@@ -13,20 +13,7 @@ set -euo pipefail
 build_full() {
   cd "$BUILD_DIR"
 
-  echo "[*] Applying upstream CVE package updates (busybox 1.38.0, dropbear >=2026.94, procd 2026-06-17, ppp 2.5.3, ethtool 7.1)"
-  bash "$REPO_DIR/scripts/apply_upstream_cve_updates.sh" "$BUILD_DIR"
-
-  echo "[*] Ensuring Linux 7.3.x kmod-fs-netfs / kmod-fs-cifs packaging"
-  python3 - <<'PY'
-from pathlib import Path
-p = Path("package/kernel/linux/modules/fs.mk")
-s = p.read_text()
-if "+kmod-fs-netfs\nendef" not in s:
-    s = s.replace("    +kmod-dnsresolver\nendef", "    +kmod-dnsresolver \\\n    +kmod-fs-netfs\nendef")
-s = s.replace("FILES:=$(if $(K618),,$(LINUX_DIR)/fs/netfs/netfs.ko)", "FILES:=$(LINUX_DIR)/fs/netfs/netfs.ko")
-s = s.replace("AUTOLOAD:=$(if $(K618),,$(call AutoLoad,28,netfs))", "AUTOLOAD:=$(call AutoLoad,28,netfs)")
-p.write_text(s)
-PY
+  zwrt_patch_tree
 
   echo "[*] Installing luci-theme-winbox package (registered in LuCI, NOT set as default theme)"
   local wb_src="${WINBOX_SRC:-}"
@@ -66,24 +53,11 @@ WBEOF
   find "$BUILD_DIR/package/luci-theme-winbox" -type f -exec chmod 0644 {} +
   find "$BUILD_DIR/package/luci-theme-winbox" -path "*/etc/uci-defaults/*" -type f -exec chmod 0755 {} +
 
-  echo "[*] Staging custom rootfs overlay (95-zwrt-g7615av5-tuning, LAN br-lan multicast NOTRACK & WinBox addons.json)"
-  rm -rf "$BUILD_DIR/files"
-  if [ -d "$REPO_DIR/files" ]; then
-    cp -a "$REPO_DIR/files" "$BUILD_DIR/files"
-    find "$BUILD_DIR/files" -type f -exec sed -i 's/\r$//' {} +
-    find "$BUILD_DIR/files" -type d -exec chmod 0755 {} +
-    find "$BUILD_DIR/files" -type f -exec chmod 0644 {} +
-    if [ -d "$BUILD_DIR/files/etc/uci-defaults" ]; then
-      find "$BUILD_DIR/files/etc/uci-defaults" -type f -exec chmod 0755 {} +
-    fi
-  fi
+  echo "[*] Staging custom rootfs overlay (files/ + files-full/: tuning, FTTR master on by default)"
+  zwrt_stage_overlay files files-full
 
   echo "[*] Adding extension feed for luci-app-filetransfer & luci-app-argon-config (no iStore feed)"
-  if ! grep -q '^src-git third ' feeds.conf.default; then
-    cat >> feeds.conf.default <<'EOF'
-src-git third https://github.com/jjm2473/openwrt-third.git;main
-EOF
-  fi
+  zwrt_add_third_feed
   echo "[*] Updating & installing feeds"
   ./scripts/feeds update -a
 
@@ -205,16 +179,7 @@ CONFIG_PACKAGE_nano=y
 CONFIG_PACKAGE_lsblk=y
 CONFIG_PACKAGE_blkid=y
 EOF
-  make defconfig
-  rm -f "$ZWRT_OUT_SUBDIR"/*g7615av5*
-
-  echo "[*] Downloading sources & building (-j$JOBS)"
-  make download -j"$JOBS"
-  bash "$REPO_DIR/scripts/apply_bootweb_support.sh" --with-userland "$BUILD_DIR"
-  if compgen -G "staging_dir/toolchain-*/bin/*-gcc" >/dev/null; then
-    (set +o pipefail; yes "" | make target/linux/compile -j"$JOBS") || make target/linux/compile -j"$JOBS" < /dev/null
-  fi
-  (set +o pipefail; yes "" | make -j"$JOBS") || make -j"$JOBS" < /dev/null
+  zwrt_make_image
 }
 
 collect_full() {

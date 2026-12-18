@@ -10,11 +10,14 @@
 
 ## 一、预编译固件与 ZTE-BootWeb 分区架构（见 [Releases](https://github.com/vhu231/ZWRT-G7615AV5/releases)）
 
-### 1. 高大全固件规格
+### 1. 固件规格
 
 | 版本 | 适用场景 | 压缩参数 | 核心特性与内置软件 |
 | :--- | :--- | :--- | :--- |
 | **高大全版 (`Full`)** | 一步到位日常主力（纯净无 iStore） | SquashFS XZ<br>**`1 MiB` 块大小** | 完整 ZWRT ZFP V4.0 硬件加速 + 原生 MT7916 Wi-Fi 6 & WOE + Combo PON + 1G2.5G FTTR (`zte-fttrd`) + EasyMesh (`zte-meshd`) + `Design` / `Argon` / `WinBox`（内置不设为默认，含 ZWRT & LEDE 原生桌面适配插件）多主题 + 内置 **`zte-boot`（BootWeb 引导切换工具）** + `luci-app-zte-iptv` + `luci-app-prism`（NPU 直通双核分流）+ `luci-app-flowproxy` + `luci-app-fwupdate` + `Diskman` + `Samba4` + `CIFS` + `VSFTPD` + `FileTransfer` + `TTYD` + `DDNS` + `UPnP` + `WOL` + `usteer` 漫游 + `CPU 调频 (cpufreq)` + `一键释放内存 (ramfree)` + `Vlmcsd KMS` + `OpenVPN Server`（首启零阻塞 + `kmod-npu-tun` 硬件加速）+ `luci-app-zte-audit` NPU 行为审计 + `luci-app-lumen` 轻量网关 + 双 USB 存储（ext4/exFAT/NTFS3/FAT，`automount` + `autosamba`）+ **ZRAM `lzo-rle` 内存压缩** + **`br-lan` 组播 SSDP/WSD/mDNS `raw_prerouting NOTRACK` 免连接跟踪优化** + `bash`/`unzip`/`coreutils-timeout`/`ss`/`htop`/`iperf3`/`curl`/`nano` |
+| **Lite 版 (`Lite`)** | FTTR 从光猫 | 同上 | ZWRT 默认软件集（硬件加速、Wi-Fi 6、PON、`zte-fttrd`、`zte-meshd`、LuCI）+ `TTYD` + `usteer` + `iperf3` / `htop` / `curl` + ZRAM；不含存储、共享、VPN 等应用 |
+
+两个版本的区别在首次开机的默认设置：**Full 默认打开 FTTR 口的 mini-OLT（主光猫）**，**Lite 默认打开从光猫自动模式**。用法见[第四节](#四fttr-主从组网)。
 
 ### 2. 默认推荐：ZTE-BootWeb 免拆不死引导架构（零变砖风险）
 
@@ -106,7 +109,61 @@ netsh interface ip set address "以太网 2" static 192.168.1.100 255.255.255.0 
 
 ---
 
-## 四、实机兼容性与验收记录
+## 四、FTTR 主从组网
+
+### 1. 接线与使用
+1. 主光猫刷 **Full**，从光猫刷 **Lite**。
+2. 光纤从**主光猫的 FTTR 口**（下行口）接到**从光猫的 PON 口**（上联口）。多台从光猫时，主光猫 FTTR 口先接分光器。
+3. 不用做任何配置。从光猫识别到主光猫后自动完成：
+   - PON 口加入 `br-lan`，LAN 口、Wi-Fi 和 PON 口在同一个二层网络里；
+   - 关闭本机的 DHCP / RA 服务，`lan` 改成 DHCP 客户端，从主光猫取地址；
+   - 之后在主光猫的「DHCP 租约」里可以找到 `ZWRT-Slave-XXXXXX`（后六位是 `lan1` 的 MAC）。
+
+| 从光猫的状态 | 行为 |
+| :--- | :--- |
+| 刷完或恢复出厂，PON 口没接主光猫 | 普通路由：`192.168.1.1`，自带 DHCP 服务器 |
+| PON 口接到 ZWRT 主光猫 | 几秒后变成 AP（如上），设置写入闪存，重启后保持 |
+| 光纤断开 | 保持 AP 设置，不会自己变回路由；接回后继续使用 |
+| PON 口改接运营商或其他 OLT | 恢复成加入之前的网络设置 |
+| 长按 Reset 恢复出厂 | 回到第一行，再接上主光猫会重新自动加入 |
+
+- 断纤时拿不到 DHCP 地址，可以用固定的备用地址登录：`zte-fttr-slave status` 会显示（`169.254.x.x`，电脑设成自动获取即可访问）。
+- 手动开关：LuCI「PON」页面，或命令 `zte-fttr-slave enable` / `zte-fttr-slave disable`。Full 版也能这样当从光猫用。
+- `lan` 网桥开了 VLAN 过滤时不会自动加入，日志里会说明。
+
+### 2. 光衰
+两台直接用短光纤对接时光太强：实测从光猫收光 `-6 dBm`，超过 GPON B+ 的过载上限 `-8 dBm`。建议主从之间总衰减 **13～15 dB**（1:8 分光器，或加 10 dB 固定衰减器）。从光猫的收光可用 `zte-ponctl ddm` 查看；主光猫的 Mesh 页面和 `ubus call zte.fttr status` 也会显示每台从光猫的收发光（`onu_rx_dbm` / `onu_tx_dbm`），太强或太弱时给出提示。主光猫自己一侧的收光 `olt_rx_dbm` 目前是占位值，不能作为依据。
+
+### 3. 源码与上游 PR
+这些功能的源码在 **[vhu231/ZWRT-Mod](https://github.com/vhu231/ZWRT-Mod)** 的 `next` 分支（`fxfall/ZWRT@next` 加上下表的改动和 ZWRT-Mod 自己的功能），本仓库的编译脚本直接从那里取源码，不再另外打补丁。各项改动也已提交给上游：
+
+| 上游 PR | 内容 |
+| :--- | :--- |
+| [fxfall/ZWRT#304](https://github.com/fxfall/ZWRT/pull/304) | 主光猫 mini-OLT：从光猫上行数据保留 GEM 标签交给 `fttr0`；`zte-fttrd` 的 2 倍过采样接收、测距、带宽图、OMCI 下发、接收自动调谐；从光猫收发光功率读数 |
+| [fxfall/ZWRT#306](https://github.com/fxfall/ZWRT/pull/306) | `zte-meshd`：修复配对时崩溃（辅助函数先用后定义） |
+| [fxfall/ZWRT#307](https://github.com/fxfall/ZWRT/pull/307) | 2.5G 网口：PHY 掉线后给线路侧断电重上（2.5G 之后协商到 1G 不再出现大量 CRC 错误的坏链路）；交换芯片 PCS 回到 2.5G 时写回 1000M（接过 10M/100M 设备后 2.5G 口不再“有链路、收不到包”） |
+| [fxfall/ZWRT#308](https://github.com/fxfall/ZWRT/pull/308) | 到 2.5G 网口的上联按网口速率限速（Wi-Fi / 光纤往 2.5G 口的大流量不再在交换芯片里丢包） |
+| [fxfall/ZWRT#309](https://github.com/fxfall/ZWRT/pull/309) | 从光猫自动加入主光猫网络（`zte-fttr-slave`）；主从之间另有网线时让 STP 保留光纤 |
+
+### 4. 实测记录（2026-12-18，两台 G7615AV5，`vhu231/ZWRT-Mod@fb8a39d29e`）
+自动加入、光纤吞吐、光功率、网线阻断和 Mesh 绑定是在这份固件上测的；2.5G 网口的各项计数和断纤切换有一部分是在同一天的前一份构建上测的（内核驱动源码与这份逐字节相同）。
+- **自动加入**：从光猫刷 Lite（不保留配置）后约 2.5 分钟出现在主光猫的 DHCP 租约里；重启后保持。
+- **光纤吞吐**（TCP 4 流，电脑接主光猫 2.5G 口）：电脑 → 从光猫 1.9 Gbps，从光猫 → 电脑 0.75～0.79 Gbps（上行是 GPON 的 1.244G）。
+- **光功率读数**：主光猫显示从光猫收光 -6.50 dBm、发光 2.41 dBm，与从光猫自己的读数（-6.50 / 2.44）一致（改之前主光猫固定显示 4.6 dBm / 0）。
+- **光纤和网线同时接着**：从光猫阻断网线口、保留光纤（改之前相反，流量走 1G 网线）。
+- **2.5G 网口**：手机 Wi-Fi → 电脑 UDP 200 / 600 Mbps 不丢包，TCP 530～585 Mbps（改之前 240～286 Mbps）；2.5G → 1G 22 次没有坏链路（改之前 36 次里 14 次）；100M / 10M → 2.5G 11 次都正常（改之前每次都收不到包，要重启才恢复）。
+- **Mesh**：主光猫做 controller、从光猫启用 Mesh 后经光纤自动绑定成 agent，SSID、密钥、802.11r/k/v 同步；断开光纤 30 秒内改走 802.11s 无线回程，接回后约 7 秒切回，没有环路；重启后保持。在主光猫上改了 Mesh 的 SSID 或密钥后要执行一次 `ubus call zte.mesh reload`（LuCI 保存时会做）；命令行启用时记得 `/etc/init.d/zte-meshd enable`，否则重启后服务不会起来。
+
+**已知限制**
+- 从光猫（AP 模式）的光纤 ↔ Wi-Fi 是软件转发，占满一个核，Wi-Fi 实测 260～600 Mbps；主光猫同样的转发走硬件（1.1～1.3 Gbps）。原因是驱动的硬件桥接只支持带 VLAN 的 PON 业务，FTTR 从端走的是不带标签的 GEM。光纤 ↔ 从光猫有线口没有测。
+- 光口个别测距相位下行满载时有误码（9 次测距里 3 次），换相位（重新上线）后消失，原因未查清，也可能与光纤有关。
+- FTTR 开着且 2.5G 口协商在 10M / 100M 时不做限速（与上游行为一样），大流量会有少量重传。
+- 从光猫自己的 FTTR 口默认也开着，可以再接下一级，但只有两台机器，菊花链和一主多从都没有实测。
+- 漫游没有实测：两台设备和手机放在一起，手机拒绝了 802.11v 的切换请求（请求本身已送达）。
+
+---
+
+## 五、实机兼容性与验收记录
 
 ### 已实机验证兼容批次（ZTE ZXHN G7615AV5，中国移动版，`vid=104`）
 
@@ -124,7 +181,7 @@ netsh interface ip set address "以太网 2" static 192.168.1.100 255.255.255.0 
 
 ---
 
-## 五、常见问题与进阶用法
+## 六、常见问题与进阶用法
 
 - **自定义超管密码**（若某批次不是 `CMCCAdmin / aDm8H%MdA`）：
   ```powershell
@@ -134,12 +191,18 @@ netsh interface ip set address "以太网 2" static 192.168.1.100 255.255.255.0 
   ```powershell
   python scripts\flash_g7615av5.py --bind-ip 192.168.1.100 --telnet-user root --telnet-pass Zte521
   ```
+- **刷 Lite 版（从光猫）**：
+  ```powershell
+  .\一键刷机_G7615AV5.bat --edition lite
+  ```
+  已经是 ZWRT 的机器可以直接在线升级；从别的版本换成 Lite 时不要保留配置：`sysupgrade -n <lite 固件>`。
 - **仅备份全分区不刷机**：双击运行 `仅备份全分区_G7615AV5.bat`（默认走免防火墙出站 TCP 高速备份）。
 - **仅刷入 BootWeb 恢复台不自动刷固件**：双击运行 `刷入BootWeb恢复台_G7615AV5.bat`（若无需本地备份可加 `--skip-backup` 参数，约 25 秒直进 `http://192.168.1.1/`）。
 - **使用旧版传统两阶段 `initramfs` 217 MiB 分区直刷**：在 `一键刷机_G7615AV5.bat` 菜单选 `3`，或运行 `python scripts\flash_g7615av5.py --legacy-initramfs --bind-ip 192.168.1.100`。
 - **自行在 Linux / WSL 从源码复现编译**（与 GitHub Actions 同一套流程）：
   ```powershell
-  wsl -u root -- bash scripts/wsl_build_g7615av5_full.sh   # 高大全版 (无 iStore，含 BootWeb 支持) → firmware\
+  wsl -u root -- bash scripts/wsl_build_g7615av5_full.sh   # 高大全版 / 主光猫 (无 iStore，含 BootWeb 支持) → firmware\
+  wsl -u root -- bash scripts/wsl_build_g7615av5_lite.sh   # Lite 版 / 从光猫                             → firmware\lite\
   wsl -u root -- bash scripts/wsl_build_g7615av5.sh        # 传统过渡 initramfs.itb                → firmware\
   ```
 - **极端情况 TTL 救回原厂**（3.3V USB-TTL，`115200 8N1`，严禁接 VCC，中断进 U-Boot）：

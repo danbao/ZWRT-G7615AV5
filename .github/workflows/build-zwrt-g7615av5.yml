@@ -1,4 +1,4 @@
-name: Build ZWRT G7615AV5 (Full)
+name: Build ZWRT G7615AV5 (Full + Lite)
 
 on:
   workflow_dispatch:
@@ -13,9 +13,6 @@ on:
         required: false
         default: true
         type: boolean
-  schedule:
-    # Every Monday 03:00 CST (Sunday 19:00 UTC)
-    - cron: '0 19 * * 0'
 
 permissions:
   contents: write
@@ -26,7 +23,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build zte_g7615av5 (Full + Transit initramfs)
+    name: Build zte_g7615av5 (Full + Lite + Transit initramfs)
     runs-on: ubuntu-24.04
     timeout-minutes: 330
 
@@ -65,15 +62,15 @@ jobs:
           done
           sudo apt-get install -y "${AVAIL[@]}"
 
-      - name: Clone upstream fxfall/ZWRT (next)
+      - name: Clone vhu231/ZWRT-Mod (next)
         run: |
-          git clone --depth 1 -b next https://github.com/fxfall/ZWRT.git zwrt
+          git clone --depth 1 -b next https://github.com/vhu231/ZWRT-Mod.git zwrt
           cd zwrt
           SHORT_SHA=$(git rev-parse --short=10 HEAD)
           COMMIT_MSG=$(git log -1 --pretty=%s)
           echo "UPSTREAM_SHA=${SHORT_SHA}" >> "$GITHUB_ENV"
           echo "UPSTREAM_MSG=${COMMIT_MSG}" >> "$GITHUB_ENV"
-          echo "Cloned fxfall/ZWRT@next (${SHORT_SHA}): ${COMMIT_MSG}"
+          echo "Cloned vhu231/ZWRT-Mod@next (${SHORT_SHA}): ${COMMIT_MSG}"
 
       - name: Restore dl/ source downloads
         id: cache-dl
@@ -173,17 +170,8 @@ jobs:
           WBEOF
           chmod 0755 package/luci-theme-winbox/root/etc/uci-defaults/30_luci-theme-winbox
 
-          # Stage custom rootfs overlay (95-zwrt-g7615av5-tuning, LAN br-lan multicast NOTRACK & WinBox addons.json)
-          rm -rf files
-          if [ -d ../toolkit/files ]; then
-            cp -a ../toolkit/files files
-            find files -type f -exec sed -i 's/\r$//' {} +
-            find files -type d -exec chmod 0755 {} +
-            find files -type f -exec chmod 0644 {} +
-            if [ -d files/etc/uci-defaults ]; then
-              find files/etc/uci-defaults -type f -exec chmod 0755 {} +
-            fi
-          fi
+          # Stage custom rootfs overlay (files/ + files-full/: tuning, FTTR master on by default)
+          (export BUILD_DIR="$PWD"; . ../toolkit/scripts/wsl_build_common.sh; zwrt_stage_overlay files files-full)
 
           cp feeds.conf.orig feeds.conf.default
           cat >> feeds.conf.default <<'EOF'
@@ -312,6 +300,15 @@ jobs:
 
           cp -v bin/targets/zte/zx279133/*g7615av5*squashfs-sysupgrade.bin ../release_assets/zwrt-g7615av5-full-squashfs-sysupgrade.bin
           cp -v bin/targets/zte/zx279133/*g7615av5*.manifest ../release_assets/zwrt-g7615av5-full.manifest
+
+      - name: Build Stage 3 - Lite edition (FTTR slave)
+        run: |
+          cd zwrt
+          cp feeds.conf.orig feeds.conf.default
+          # Same recipe as a local build; sourcing the script only defines build_lite
+          (export BUILD_DIR="$PWD"; . ../toolkit/scripts/wsl_build_g7615av5_lite.sh; build_lite)
+          cp -v bin/targets/zte/zx279133/*g7615av5*squashfs-sysupgrade.bin ../release_assets/zwrt-g7615av5-lite-squashfs-sysupgrade.bin
+          cp -v bin/targets/zte/zx279133/*g7615av5*.manifest ../release_assets/zwrt-g7615av5-lite.manifest
           CCACHE_DIR="$PWD/.ccache" ccache -s || true
 
       # Save caches right after the build, so a later failure (release/commit) does not discard them.
@@ -368,11 +365,12 @@ jobs:
           NOTES=$(cat <<EOF
           ## ZWRT for ZTE ZXHN G7615AV5 (${TAG})
 
-          - **上游基线**：\`fxfall/ZWRT@next\` (\`${UPSTREAM_SHA}\`: ${UPSTREAM_MSG})
-          - **构建模式**：高大全版（不含 iStore，1 MiB SquashFS XZ 块压缩）+ 阶段 1 过渡 \`initramfs.itb\`
+          - **源码**：\`vhu231/ZWRT-Mod@next\`（fxfall/ZWRT 的修改版）(\`${UPSTREAM_SHA}\`: ${UPSTREAM_MSG})
+          - **构建模式**：高大全版（主光猫，不含 iStore，1 MiB SquashFS XZ 块压缩）+ Lite 版（从光猫）+ 阶段 1 过渡 \`initramfs.itb\`
 
           ### 资产清单
           - \`zwrt-g7615av5-full-squashfs-sysupgrade.bin\` — **高大全版**（含 Design/Argon/WinBox 多主题、IPTV、Prism、FlowProxy、Diskman、Samba4、CIFS、VSFTPD、FileTransfer、TTYD、DDNS、UPnP、WOL、usteer、CPU 调频、一键释放内存、Vlmcsd KMS、OpenVPN Server、NPU 行为审计、Lumen、USB 自动挂载与共享、ZRAM lzo-rle、br-lan 组播 raw_prerouting NOTRACK 优化、内置 \`zte-boot\` 与 BootWeb 统一 185 MiB UBI 在线 \`sysupgrade\` 支持；不含 iStore）
+          - \`zwrt-g7615av5-lite-squashfs-sysupgrade.bin\` — **Lite 版（从光猫）**：默认是普通路由（192.168.1.1），PON 口接到 ZWRT 主光猫的 FTTR 口后自动变成 AP
           - \`bootweb-g7615av5.uImage\` / \`zx_bootweb_ctl\` / \`ZTE-BootWeb-flasher-windows.exe\` — **ZTE-BootWeb 网页版 U-Boot 免拆恢复台与 Windows 刷机工具**（安装于空闲 \`mtd6\` \`middle\`，只读保留原厂 \`kernel1\`）
           - \`zwrt-g7615av5-transit-initramfs.itb\` — 传统两阶段模式过渡内存镜像
           - \`zteOnu-v3-windows-amd64.exe\` / \`mtd_flash_aarch64\` / \`SHA256SUMS.txt\`
@@ -382,7 +380,7 @@ jobs:
             gh release upload "${TAG}" release_assets/* --clobber
           else
             gh release create "${TAG}" release_assets/* \
-              --title "ZWRT G7615AV5 ${TAG} (Full)" \
+              --title "ZWRT G7615AV5 ${TAG} (Full + Lite)" \
               --notes "${NOTES}"
           fi
 
@@ -391,12 +389,15 @@ jobs:
         run: |
           cd toolkit
           rm -rf firmware/lite firmware/full
-          mkdir -p firmware
+          mkdir -p firmware/lite
 
           cp -f ../release_assets/zwrt-g7615av5-transit-initramfs.itb firmware/zwrt-zte-zx279133-zte_g7615av5-initramfs.itb
           cp -f ../release_assets/zwrt-g7615av5-full-squashfs-sysupgrade.bin firmware/zwrt-zte-zx279133-zte_g7615av5-squashfs-sysupgrade.bin
           cp -f ../release_assets/zwrt-g7615av5-full.manifest firmware/zwrt-zte-zx279133-zte_g7615av5.manifest
           (cd firmware && sha256sum zwrt-* > sha256sums)
+          cp -f ../release_assets/zwrt-g7615av5-lite-squashfs-sysupgrade.bin firmware/lite/zwrt-zte-zx279133-zte_g7615av5-lite-squashfs-sysupgrade.bin
+          cp -f ../release_assets/zwrt-g7615av5-lite.manifest firmware/lite/zwrt-zte-zx279133-zte_g7615av5-lite.manifest
+          (cd firmware/lite && sha256sum zwrt-* > sha256sums)
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -404,7 +405,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "No firmware changes to commit."
           else
-            git commit -m "chore(firmware): auto-update Full from fxfall/ZWRT@${UPSTREAM_SHA} [skip ci]"
+            git commit -m "chore(firmware): auto-update Full & Lite from vhu231/ZWRT-Mod@${UPSTREAM_SHA} [skip ci]"
             git pull --rebase origin main
             git push origin HEAD:main
           fi

@@ -6,15 +6,16 @@
 # the same firmware as CI, straight from a fresh clone of this repo:
 #   1. installs the apt build dependencies (needs root or sudo; skipped once present)
 #   2. compiles as a NON-root user (OpenWrt refuses to build as root)
-#   3. clones / updates upstream fxfall/ZWRT@next in a Linux-filesystem build dir
+#   3. clones / updates vhu231/ZWRT-Mod@next (fxfall/ZWRT plus our FTTR master/slave
+#      and other changes) in a Linux-filesystem build dir
 #   4. copies the images back into <this repo>/firmware/ with the canonical
 #      names the flashing scripts expect, and regenerates sha256sums
 #
 # Optional environment overrides:
 #   ZWRT_SRC=/path    build from an existing local ZWRT tree (rsync'ed into BUILD_DIR)
-#                     instead of cloning upstream, e.g. ZWRT_SRC=/mnt/c/src/ZWRT
-#   ZWRT_REPO=url     upstream git URL     (default https://github.com/fxfall/ZWRT.git)
-#   ZWRT_BRANCH=name  upstream branch      (default next)
+#                     instead of cloning, e.g. ZWRT_SRC=/mnt/c/src/ZWRT-Mod
+#   ZWRT_REPO=url     source git URL       (default https://github.com/vhu231/ZWRT-Mod.git)
+#   ZWRT_BRANCH=name  source branch        (default next)
 #   BUILD_USER=name   non-root user to compile as when started as root (default: auto)
 #   BUILD_DIR=/path   build tree, must be on a Linux filesystem (default ~BUILD_USER/zwrt-build)
 #   JOBS=N            parallel make jobs   (default: nproc)
@@ -26,7 +27,7 @@ export LANG="C.UTF-8"
 export LC_ALL="C.UTF-8"
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ZWRT_REPO="${ZWRT_REPO:-https://github.com/fxfall/ZWRT.git}"
+ZWRT_REPO="${ZWRT_REPO:-https://github.com/vhu231/ZWRT-Mod.git}"
 ZWRT_BRANCH="${ZWRT_BRANCH:-next}"
 ZWRT_SRC="${ZWRT_SRC:-}"
 WINBOX_REPO="${WINBOX_REPO:-https://github.com/LianZiZhou/luci-theme-winbox.git}"
@@ -246,6 +247,64 @@ EOF
     CCACHE_DIR="$scc" ccache -M 10G >/dev/null 2>&1 || true
     echo "[+] Shared .ccache/ dir : $BUILD_DIR/.ccache -> $scc"
   fi
+}
+
+# --- shared by the Full and Lite editions, run as BUILD_USER inside BUILD_DIR ---------
+
+# Upstream CVE updates and packaging fixes. Our own source changes (FTTR master/slave and
+# the rest) are part of vhu231/ZWRT-Mod, so nothing is patched in for them here.
+zwrt_patch_tree() {
+  echo "[*] Applying upstream CVE package updates (busybox 1.38.0, dropbear >=2026.94, procd 2026-06-17, ppp 2.5.3, ethtool 7.1)"
+  bash "$REPO_DIR/scripts/apply_upstream_cve_updates.sh" "$BUILD_DIR"
+
+  echo "[*] Ensuring Linux 7.3.x kmod-fs-netfs / kmod-fs-cifs packaging"
+  python3 - <<'PYFS'
+from pathlib import Path
+p = Path("package/kernel/linux/modules/fs.mk")
+s = p.read_text()
+if "+kmod-fs-netfs\nendef" not in s:
+    s = s.replace("    +kmod-dnsresolver\nendef", "    +kmod-dnsresolver \\\n    +kmod-fs-netfs\nendef")
+s = s.replace("FILES:=$(if $(K618),,$(LINUX_DIR)/fs/netfs/netfs.ko)", "FILES:=$(LINUX_DIR)/fs/netfs/netfs.ko")
+s = s.replace("AUTOLOAD:=$(if $(K618),,$(call AutoLoad,28,netfs))", "AUTOLOAD:=$(call AutoLoad,28,netfs)")
+p.write_text(s)
+PYFS
+}
+
+# Merge one or more overlay directories of this repo into the rootfs overlay (files/).
+zwrt_stage_overlay() {  # $@ = directories below REPO_DIR, later ones win
+  local d
+  rm -rf "$BUILD_DIR/files"
+  mkdir -p "$BUILD_DIR/files"
+  for d in "$@"; do
+    [ ! -d "$REPO_DIR/$d" ] || cp -a "$REPO_DIR/$d/." "$BUILD_DIR/files/"
+  done
+  find "$BUILD_DIR/files" -type f -exec sed -i 's/\r$//' {} +
+  find "$BUILD_DIR/files" -type d -exec chmod 0755 {} +
+  find "$BUILD_DIR/files" -type f -exec chmod 0644 {} +
+  if [ -d "$BUILD_DIR/files/etc/uci-defaults" ]; then
+    find "$BUILD_DIR/files/etc/uci-defaults" -type f -exec chmod 0755 {} +
+  fi
+}
+
+# Add the feed with luci-app-filetransfer / luci-app-argon-config.
+zwrt_add_third_feed() {
+  if ! grep -q '^src-git third ' feeds.conf.default; then
+    echo 'src-git third https://github.com/jjm2473/openwrt-third.git;main' >> feeds.conf.default
+  fi
+}
+
+# Build the sysupgrade image for the .config in place.
+zwrt_make_image() {
+  make defconfig
+  rm -f "$ZWRT_OUT_SUBDIR"/*g7615av5*
+
+  echo "[*] Downloading sources & building (-j$JOBS)"
+  make download -j"$JOBS"
+  bash "$REPO_DIR/scripts/apply_bootweb_support.sh" --with-userland "$BUILD_DIR"
+  if compgen -G "staging_dir/toolchain-*/bin/*-gcc" >/dev/null; then
+    (set +o pipefail; yes "" | make target/linux/compile -j"$JOBS") || make target/linux/compile -j"$JOBS" < /dev/null
+  fi
+  (set +o pipefail; yes "" | make -j"$JOBS") || make -j"$JOBS" < /dev/null
 }
 
 # ---------------------------------------------------------------------------------------
