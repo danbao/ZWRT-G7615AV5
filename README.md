@@ -14,7 +14,7 @@
 
 | 版本 | 适用场景 | 压缩参数 | 核心特性与内置软件 |
 | :--- | :--- | :--- | :--- |
-| **高大全版 (`Full`)** | 一步到位日常主力（纯净无 iStore） | SquashFS XZ<br>**`1 MiB` 块大小** | 完整 ZWRT ZFP V4.0 硬件加速 + 原生 MT7916 Wi-Fi 6 & WOE + Combo PON + 1G2.5G FTTR (`zte-fttrd`) + EasyMesh (`zte-meshd`) + `Design` / `Argon` / `WinBox`（内置不设为默认，含 ZWRT & LEDE 原生桌面适配插件）多主题 + 内置 **`zte-boot`（BootWeb 引导切换工具）** + `luci-app-zte-iptv` + `luci-app-prism`（NPU 直通双核分流）+ `luci-app-flowproxy` + `luci-app-fwupdate` + `Diskman` + `Samba4` + `CIFS` + `VSFTPD` + `FileTransfer` + `TTYD` + `DDNS` + `UPnP` + `WOL` + `usteer` 漫游 + `CPU 调频 (cpufreq)` + `一键释放内存 (ramfree)` + `Vlmcsd KMS` + `OpenVPN Server`（首启零阻塞 + `kmod-npu-tun` 硬件加速）+ `luci-app-zte-audit` NPU 行为审计 + `luci-app-lumen` 轻量网关 + 双 USB 存储（ext4/exFAT/NTFS3/FAT，`automount` + `autosamba`）+ **ZRAM `lzo-rle` 内存压缩** + **`br-lan` 组播 SSDP/WSD/mDNS `raw_prerouting NOTRACK` 免连接跟踪优化** + `bash`/`unzip`/`coreutils-timeout`/`ss`/`htop`/`iperf3`/`curl`/`nano` |
+| **高大全版 (`Full`)** | 一步到位日常主力（纯净无 iStore） | SquashFS XZ<br>**`1 MiB` 块大小** | 完整 ZWRT ZFP V4.0 硬件加速 + 原生 MT7916 Wi-Fi 6 & WOE + Combo PON + 1G2.5G FTTR (`zte-fttrd`) + EasyMesh (`zte-meshd`) + `Design` / `Argon` / `WinBox`（内置不设为默认，含 ZWRT & LEDE 原生桌面适配插件）多主题 + 内置 **`zte-boot`（BootWeb 引导切换工具）** + `luci-app-zte-iptv` + `luci-app-prism`（NPU 直通双核分流）+ `luci-app-flowproxy` + `luci-app-fwupdate` + `Diskman` + `Samba4` + `CIFS` + `VSFTPD` + `FileTransfer` + `TTYD` + `DDNS` + `UPnP` + `WOL` + `usteer` 漫游 + `一键释放内存 (ramfree)` + `Vlmcsd KMS` + `OpenVPN Server`（首启零阻塞 + `kmod-npu-tun` 硬件加速）+ `luci-app-zte-audit` NPU 行为审计 + `luci-app-lumen` 轻量网关 + 双 USB 存储（ext4/exFAT/NTFS3/FAT，`automount` + `autosamba`）+ **ZRAM `lzo-rle` 内存压缩** + **`br-lan` 组播 SSDP/WSD/mDNS `raw_prerouting NOTRACK` 免连接跟踪优化** + `bash`/`unzip`/`coreutils-timeout`/`ss`/`htop`/`iperf3`/`curl`/`nano` |
 | **Lite 版 (`Lite`)** | FTTR 从光猫 | 同上 | ZWRT 默认软件集（硬件加速、Wi-Fi 6、PON、`zte-fttrd`、`zte-meshd`、LuCI）+ `TTYD` + `usteer` + `iperf3` / `htop` / `curl` + ZRAM；不含存储、共享、VPN 等应用 |
 
 两个版本的区别在首次开机的默认设置：**Full 默认打开 FTTR 口的 mini-OLT（主光猫）**，**Lite 默认打开从光猫自动模式**。用法见[第四节](#四fttr-主从组网)。
@@ -135,15 +135,16 @@ netsh interface ip set address "以太网 2" static 192.168.1.100 255.255.255.0 
 两台直接用短光纤对接时光太强：实测从光猫收光约 `-6 dBm`，超过 GPON B+ 的过载上限 `-8 dBm`。建议每跳主从之间总衰减 **13～15 dB**（1:8 分光器，或加 10 dB 固定衰减器，使收光落在 `-13 ~ -20 dBm` 最佳区间）。从光猫的收发光可在主光猫 Mesh 拓扑 / 节点卡片、FTTR 概览页与 `ubus call zte.fttr status` 中查看（已自动隐藏无效的 `-40 dBm` 占位值），偏强或弱光时给出分级提示。
 
 ### 3. ZWRT-Mod 与上游 `fxfall/ZWRT` 的区别及上游 PR 进度
-本仓库固件直接基于 **[vhu231/ZWRT-Mod](https://github.com/vhu231/ZWRT-Mod)** `next` 分支（已同步上游 `fxfall/ZWRT@665d5841a3`）构建，不再另外打补丁：
+本仓库固件直接基于 **[vhu231/ZWRT-Mod](https://github.com/vhu231/ZWRT-Mod)** `next` 分支（已同步上游 `fxfall/ZWRT@0ef0edd7d4`，含 `kmod-tun` 恢复、`kmod-tcp-bbr`/防火墙 `tcpcca` 开关及已合入的 `#308`/`#315`/`#317` 加固版）构建，不再另外打补丁：
 
-| 差异项 | 上游 `fxfall/ZWRT` | 本项目 `ZWRT-Mod` / `ZWRT-G7615AV5` | 对应上游 PR |
+| 差异项 | 上游 `fxfall/ZWRT` (`next@0ef0edd7d4`) | 本项目 `ZWRT-Mod` / `ZWRT-G7615AV5` | 对应上游 PR |
 | :--- | :--- | :--- | :--- |
-| **FTTR mini-OLT & 误码相位自愈** | 基础 mini-OLT 框架，上行异常测距相位需手动重拔光纤 | 2 倍过采样、完整测距/OMCI 闭环 + `zte-fttrd r16` 持续 `URX_BIP_ERR` 监控与自动 `zx201_relock()` 6 秒自愈 | [#304](https://github.com/fxfall/ZWRT/pull/304) |
-| **FTTR / ETH 从节点自动入网 + 自动入 Mesh** | 需手工桥接与手工按 WPS 配对 Mesh | `zte-fttr-slave` 零配置自动桥接 LAN，且 Lite 默认开启有线/光纤自动探测入 Mesh（ETH 网线与 FTTR 光纤均免按键自动配对，默认关闭无线回程 `backhaul_mode=wired`） | [#309](https://github.com/fxfall/ZWRT/pull/309)、[#317](https://github.com/fxfall/ZWRT/pull/317) |
-| **NPU 硬件加速与稳定性加固** | FTTR 伴随光口上行/从光猫桥接/组播未走 NPU；2.5G 上联限速与若干边界未加固 | 从光猫 + 主光猫二层/NAT/组播全 NPU 硬件转发（带 3 分钟异常重启保护 `held`）；`pon` STP/`BR_ISOLATED` 防环、单终端漫游免全局 `topology_reset()`、`PPU_CORE_AGCLK` 门控、MISS Q4 标记、RJ45 Q4 避让与动态端口、移除 920M 限速下限、过滤死 `vid!=0` SDT `0x0c` 与活跃流保活 | [#307](https://github.com/fxfall/ZWRT/pull/307)、[#308](https://github.com/fxfall/ZWRT/pull/308) |
-| **Mesh/FTTR 节点合并与 LuCI 修订** | 从光猫在 Mesh 中重复显示两次；子节点模式强迫填密码；`lan_pool` 混入 `fttr0` | 按 GPON SN 自动合并 FTTR+Mesh 节点并展示真实多跳菊花链树；子节点免密码；`lan_pool` 排除 `fttr*`/`mini-olt`；全面修订 Mesh/FTTR/PON 遥测、文案与 EPON 汉化 | [#306](https://github.com/fxfall/ZWRT/pull/306)、[#315](https://github.com/fxfall/ZWRT/pull/315)、[#317](https://github.com/fxfall/ZWRT/pull/317) |
-| **Full 冷启 Wi-Fi 60s EEPROM 修复** | Full 固件冷启偶尔出现 60s EEPROM 超时 | `zte-wlan-caldata r3` 提前至 `preinit` 准备校准，冷启 18–21s 零超时；移除 `autosamba` 30s 死等 | Mod 专属（[#10](https://github.com/vhu231/ZWRT-G7615AV5/issues/10)） |
+| **FTTR mini-OLT & 误码相位自愈** | 完整测距/OMCI 基础，缺持续 BIP 误码自动重锁 | `zte-fttrd r16` 持续 `URX_BIP_ERR` 监控与自动 `zx201_relock()` 6 秒自愈 | [#304](https://github.com/fxfall/ZWRT/pull/304) 已合入核心；BIP 自动重锁待提 PR |
+| **FTTR / ETH 从节点自动入网 + 自动入 Mesh** | 已合入有线 `l2_onboard_req` 与节点合并，尚无自动桥接 `pon` 的从光猫接入 | `zte-fttr-slave` 零配置自动桥接 LAN，保留 `network.lan.fttr_slave=1` 无损免中断绑定快路径，Lite 默认开启 ETH/FTTR 有线自动探测入 Mesh（默认关闭无线回程 `backhaul_mode=wired`） | [#317](https://github.com/fxfall/ZWRT/pull/317) 已合入；[#309](https://github.com/fxfall/ZWRT/pull/309) 由 Mod 独立维护 |
+| **NPU 硬件加速与稳定性加固** | 已合入 2.5G companion 限速加固版（`d61c1b5ac0`）；FTTR 主从硬件转发与部分边界保护未合入 | 从光猫 + 主光猫二层/NAT/组播全 NPU 硬件转发（带 3 分钟异常重启保护 `held`）；`pon` STP/`BR_ISOLATED` 防环、单终端漫游免全局 `topology_reset()`、`PPU_CORE_AGCLK` 门控、MISS Q4 标记、RJ45 Q4 避让与动态端口、活跃流保活与 FDB 老化 | [#307](https://github.com/fxfall/ZWRT/pull/307)、[#308](https://github.com/fxfall/ZWRT/pull/308) 均已合入上游；NPU 边界加固待提 PR |
+| **Mesh 漫游与节点合并** | 已合入节点合并（`1ae14c6229`）、Agent 免密（`543fbf3906`）与 `lan_pool` 过滤（`977721b313`） | 吸收上游全部加固，并额外保留 `nl80211` 关联时长防陈旧漫游声明冲刷（`2s` 窗口）与默认关闭双频合一/无线回程 | [#306](https://github.com/fxfall/ZWRT/pull/306)、[#315](https://github.com/fxfall/ZWRT/pull/315)、[#317](https://github.com/fxfall/ZWRT/pull/317) 均已合入上游 |
+| **双 BoB GPON APD 懒探测 & 防误调频变砖** | `gpio2.4` 懒探测仅覆 XG-PON；默认内置 `cpufreq`/`luci-app-cpufreq` | 补丁 `743` 将 `gpio2.4` 懒探测安全扩展到 GPON 模式（单字节 I2C 读 `GN25L95` 判暗）；Full 与 Lite 均彻底移除 `cpufreq` / `luci-app-cpufreq` 杜绝改频无限重启 | 对应 [#4](https://github.com/vhu231/ZWRT-G7615AV5/issues/4)、[#8](https://github.com/vhu231/ZWRT-G7615AV5/issues/8) |
+| **Full 冷启 Wi-Fi 60s EEPROM 修复** | Full 固件冷启偶尔出现 60s EEPROM 超时 | `zte-wlan-caldata r3` 提前至 `preinit` 准备校准，冷启 18–21s 零超时；移除 `autosamba` 30s 死等 | 待提 PR（[#10](https://github.com/vhu231/ZWRT-G7615AV5/issues/10)） |
 | **PON 同口 ONU 统计 & OLT 校时** | 无 | 被动记录同 PON 口注册过的 ONU 列表 + 注册时从 OLT 自动校时（`olt_time=1`） | Mod 专属 |
 
 ### 4. 实测记录（2026-12-18，三台 G7615AV5 菊花链，`ZWRT-Mod`）
