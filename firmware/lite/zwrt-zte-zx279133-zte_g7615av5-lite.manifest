@@ -31,7 +31,7 @@ iwinfo - 2026.11.28~c67b30a5-r1
 jansson4 - 2.14.1-r1
 jshn - 2026.11.02~ff13b89e-r1
 jsonfilter - 2026.03.16~b9034210-r1
-kernel - 7.3.9~c10d2ae9616ff46c073836982a8b985c-r1
+kernel - 7.3.9~805819085a61dae1c3a8235ecf1451d0-r1
 kmod-cfg80211 - 7.3.9.6.18.67-r1
 kmod-crypto-acompress - 7.3.9-r1
 kmod-crypto-aead - 7.3.9-r1
@@ -106,10 +106,10 @@ kmod-macsec - 7.3.9-r1
 kmod-macvlan - 7.3.9-r1
 kmod-mdio-netlink - 7.3.9.1.3.1-r2
 kmod-mppe - 7.3.9-r1
-kmod-mt76-connac - 7.3.9.2026.03.19~39c960c3-r4
-kmod-mt76-core - 7.3.9.2026.03.19~39c960c3-r4
-kmod-mt7915e - 7.3.9.2026.03.19~39c960c3-r4
-kmod-mt7916-firmware - 7.3.9.2026.03.19~39c960c3-r4
+kmod-mt76-connac - 7.3.9.2026.03.19~39c960c3-r5
+kmod-mt76-core - 7.3.9.2026.03.19~39c960c3-r5
+kmod-mt7915e - 7.3.9.2026.03.19~39c960c3-r5
+kmod-mt7916-firmware - 7.3.9.2026.03.19~39c960c3-r5
 kmod-nf-conncount - 7.3.9-r1
 kmod-nf-conntrack - 7.3.9-r1
 kmod-nf-conntrack-netlink - 7.3.9-r1
@@ -211,8 +211,8 @@ luci-app-fwupdate - 26.351.62842~7ed52d7
 luci-app-package-manager - 26.352.63424~fe3e242
 luci-app-ttyd - 26.352.63424~fe3e242
 luci-app-usteer - 26.352.63424~fe3e242
-luci-app-zte-fttr - 1.0.0-r9
-luci-app-zte-mesh - 3.0.0-r12
+luci-app-zte-fttr - 1.0.0-r11
+luci-app-zte-mesh - 3.0.0-r14
 luci-app-zte-pon - 3.0.0-r44
 luci-app-zte-sqm - 2.2.0-r12
 luci-base - 26.352.63424~fe3e242
@@ -297,9 +297,9 @@ zlib - 1.3.2-r2
 zram-swap - 32
 zte-client-limits - 3.0-r5
 zte-core - 3.0-r5
-zte-fttrd - 1.0.0-r16
-zte-meshd - 3.0.0-r20
-zte-pon-tools - 3.0-r24
+zte-fttrd - 1.0.0-r19
+zte-meshd - 3.0.0-r24
+zte-pon-tools - 3.0-r27
 zte-wan-ports - 3.0-r5
 zte-wlan-caldata - 1.0.0-r3
 zx-sec-ctl - 1.1-r2
