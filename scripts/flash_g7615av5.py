@@ -49,6 +49,7 @@ from backup_all_mtd import (
     inject_zx_recv,
     open_telnet_via_zteonu,
     push_file_outbound,
+    resolve_default_zteonu,
 )
 
 
@@ -653,20 +654,29 @@ def verify_permanent_zwrt(ip: str, bind_ip: str = "") -> None:
     print(r.stdout.decode(errors="replace"))
 
 
-MENU_BANNER = """\
-============================================================
-  ZTE ZXHN G7615AV5  ZWRT + ZTE-BootWeb 一键免拆备份与刷机工具
-============================================================
+def build_menu_banner() -> str:
+    nic_step = (
+        " 2. 电脑直连网卡（如 以太网 2）物理 MAC 已改为 000729553557（中兴 webFac 开 Telnet 校验要求）\n"
+        " 3. 必须先给直连网卡设置静态 IP：\n"
+        "    IP: 192.168.1.100 / 掩码: 255.255.255.0 / 网关: 192.168.1.1\n"
+        "    （若同局域网其他网卡下已有 192.168.1.1，可留空网关避免默认路由冲突）"
+        if sys.platform == "win32"
+        else " 2. 直连光猫网卡物理 MAC 已设为 00:07:29:55:35:57（可用 ./scripts/setup_net_unix.sh --apply --iface <网卡>）\n"
+        " 3. 直连网卡已配置静态 IP 192.168.1.100/24（Linux/macOS 多网卡勿设默认网关，避免抢占默认路由）"
+    )
+    return (
+        "============================================================\n"
+        "  ZTE ZXHN G7615AV5  ZWRT + ZTE-BootWeb 一键免拆备份与刷机工具\n"
+        "============================================================\n\n"
+        "[刷前必做前提]\n"
+        " 1. 已拔掉光猫光纤，网线直连电脑与光猫千兆 LAN2 / LAN3 / LAN4 口\n"
+        "    （注意：BootWeb 恢复台与内存引导阶段请勿插 2.5G 口，建议插 LAN3/LAN4）\n"
+        f"{nic_step}\n"
+        " 4. 全程采用“主动出站直推”传输机制，免受防火墙入站拦截；刷写期间切勿断电或拔网线！\n"
+    )
 
-[刷前必做前提]
- 1. 已拔掉光猫光纤，网线直连电脑与光猫千兆 LAN2 / LAN3 / LAN4 口
-    （注意：BootWeb 恢复台与内存引导阶段请勿插 2.5G 口，建议插 LAN3/LAN4）
- 2. 电脑直连网卡（如 以太网 2）物理 MAC 已改为 000729553557（中兴 webFac 开 Telnet 校验要求）
- 3. 必须先给直连网卡设置静态 IP：
-    IP: 192.168.1.100 / 掩码: 255.255.255.0 / 网关: 192.168.1.1
-    （若同局域网其他网卡下已有 192.168.1.1，可留空网关避免默认路由冲突）
- 4. 全程采用“电脑主动出站直推”传输机制，免受 Windows 防火墙入站拦截；刷写期间切勿断电或拔网线！
-"""
+
+MENU_BANNER = build_menu_banner()
 
 
 def select_interactive_mode(bootweb_only_preset: bool, legacy_preset: bool) -> tuple[bool, bool]:
@@ -716,7 +726,7 @@ def main():
     parser.add_argument("--web-pass", default="aDm8H%MdA")
     parser.add_argument("--telnet-user", default="")
     parser.add_argument("--telnet-pass", default="")
-    parser.add_argument("--zteonu", default=str(REPO_ROOT / "tools" / "zteOnu.exe"))
+    parser.add_argument("--zteonu", default=str(resolve_default_zteonu()), help="Path to zteOnu binary (auto-detected per OS/arch)")
     parser.add_argument("--mtd-flash", default=str(REPO_ROOT / "tools" / "mtd_flash_aarch64"))
     parser.add_argument("--bootweb-uimage", default=str(REPO_ROOT / "tools" / "bootweb-g7615av5.uImage"))
     parser.add_argument("--bootweb-ctl", default=str(REPO_ROOT / "tools" / "zx_bootweb_ctl"))
@@ -826,12 +836,17 @@ def main():
         print(f"\n[SUCCESS] ZTE BootWeb recovery console is ready at: {url}")
         if sysupgrade_path:
             print(f"[*] In the web UI: 1) Click '重建 UBI' (first time only) -> 2) Select {sysupgrade_path} -> 3) Click '上传并刷入固件' -> 4) Click '立即重启设备'")
-        try:
-            webbrowser.open(url)
-        except Exception:
-            pass
+        is_headless_linux = sys.platform.startswith("linux") and not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY")
+        if is_headless_linux:
+            print(f"[*] Headless Linux detected; open {url} via browser or SSH tunnel: ssh -L 8080:{args.ip}:80 <user>@<jump-host>")
+        else:
+            try:
+                webbrowser.open(url)
+            except Exception:
+                pass
         if args.menu:
-            print(f"\n[完成] BootWeb 网页恢复控制台已就绪并尝试自动打开浏览器：{url}")
+            msg = "BootWeb 网页恢复控制台已就绪" if is_headless_linux else "BootWeb 网页恢复控制台已就绪并尝试自动打开浏览器"
+            print(f"\n[完成] {msg}：{url}")
         return
 
     flash_zwrt_via_bootweb(args.ip, sysupgrade_path, bind_ip=local_ip, force_rebuild_ubi=args.force_rebuild_ubi)

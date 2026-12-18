@@ -10,6 +10,11 @@ flash_staging/
 # Upstream zteOnu source clone (only keep compiled tools/zteOnu.exe)
 tools/zteOnu-src/
 
+# Locally compiled Unix zteOnu binaries (built on demand via scripts/build_zteonu.sh)
+tools/zteOnu
+tools/zteOnu-linux-*
+tools/zteOnu-darwin-*
+
 # Python cache
 __pycache__/
 *.pyc
