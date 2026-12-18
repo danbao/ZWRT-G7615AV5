@@ -3,8 +3,8 @@
 apk-openssl - 3.0.5-r3
 attr - 2.5.2-r3
 autocore - 42
-automount - 10
-autosamba - 1-r13
+automount - 11
+autosamba - 1-r14
 avahi-dbus-daemon - 0.9_rc5-r1
 base-files - 1964~7e5ef9ddf2
 bash - 5.3-r5
@@ -308,9 +308,9 @@ luci-app-vlmcsd - 26.351.13863~58445ea
 luci-app-vsftpd - 26.351.13863~58445ea
 luci-app-wol - 26.351.13863~58445ea
 luci-app-zte-audit - 1.0.0-r5
-luci-app-zte-fttr - 1.0.0-r7
+luci-app-zte-fttr - 1.0.0-r8
 luci-app-zte-iptv - 2.0.0-r13
-luci-app-zte-mesh - 3.0.0-r8
+luci-app-zte-mesh - 3.0.0-r9
 luci-app-zte-pon - 3.0.0-r41
 luci-app-zte-sqm - 2.2.0-r12
 luci-base - 26.351.13863~58445ea
@@ -371,7 +371,7 @@ nano - 9.3-r1
 netifd - 2026.02.26~cbb83a18-r4
 nftables-json - 1.1.6-r2
 npu-qos - 4
-ntfs3-mount - 10
+ntfs3-mount - 11
 odhcp6c - 2026.06.27~10a52220-r4
 odhcpd-ipv6only - 2026.06.29~5d7be43f-r2
 openssh-sftp-server - 10.6_p2-r1
@@ -441,11 +441,11 @@ zram-swap - 32
 zte-audit - 1.0.0-r2
 zte-client-limits - 3.0-r5
 zte-core - 3.0-r5
-zte-fttrd - 1.0.0-r15
+zte-fttrd - 1.0.0-r16
 zte-iptv-msd - 1.0.0-r5
 zte-iptv-omcproxy - 1.0.0-r3
-zte-meshd - 3.0.0-r16
+zte-meshd - 3.0.0-r17
 zte-pon-tools - 3.0-r23
 zte-wan-ports - 3.0-r5
-zte-wlan-caldata - 1.0.0-r2
+zte-wlan-caldata - 1.0.0-r3
 zx-sec-ctl - 1.1-r2

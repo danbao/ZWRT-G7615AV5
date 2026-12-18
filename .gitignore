@@ -1,5 +1,6 @@
 # NEVER commit personal device backups (contains SN/MAC/caldata/flash dumps)!
 backups/
+F7005MV3_backup/
 
 # Build logs & temporary staging
 *.log
