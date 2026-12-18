@@ -1,228 +1,87 @@
-# ZWRT-G7615AV5 — ZTE ZXHN G7615AV5 免拆一键备份、ZTE-BootWeb 恢复台与 ZWRT 刷机工具包
+# ZWRT-G7615AV5 — ZTE ZXHN G7615AV5 跨平台免拆备份与 ZWRT 刷机工具包
 
-基于 [fxfall/ZWRT](https://github.com/fxfall/ZWRT)（ImmortalWrt `25.12-SNAPSHOT` + **Linux 7.3.9** + **ZFP V4.0 全栈硬件加速**），面向 **中国移动 ZTE ZXHN G7615AV5（FTTR 主网关，vid=104，256 MiB SPI-NAND）** 打造的**免拆机纯 Telnet 自动化全分区备份 + `ZTE-BootWeb` 网页版 U-Boot 恢复台安全刷机套件**，统一内置 **高大全版（Full，无 iStore）** 预编译固件与全套免拆工具。
+基于 [fxfall/ZWRT](https://github.com/fxfall/ZWRT) 与 [vhu231/ZWRT-Mod](https://github.com/vhu231/ZWRT-Mod)（ImmortalWrt `25.12-SNAPSHOT` + **Linux 7.3.9** + **ZFP V4.0 全栈硬件加速**），面向 **中国移动 ZTE ZXHN G7615AV5（Combo PON / FTTR 主从网关，vid=104，256 MiB SPI-NAND）** 打造的**跨平台（Linux / macOS / Windows）免拆自动化全分区备份 + `ZTE-BootWeb` 网页版 U-Boot 恢复台安全刷机套件**。
 
-> 📦 **固件更新位置**：今后的新固件在 **[ZWRT-Mod 的 Releases](https://github.com/vhu231/ZWRT-Mod/releases)** 发布，并同步到本仓库的 [Releases](https://github.com/vhu231/ZWRT-G7615AV5/releases) 和 [`firmware/`](firmware) 目录。ZWRT-Mod 里还没有 G7615AV5 的固件时，请继续使用本仓库的最新版本。
+> 📦 **固件与仓库说明**：上游源码与新固件发布见 **[vhu231/ZWRT-Mod](https://github.com/vhu231/ZWRT-Mod/releases)** 与 **[vhu231/ZWRT-G7615AV5](https://github.com/vhu231/ZWRT-G7615AV5)**；本仓库内置经过校验的 `Full`（高大全无 iStore）与 `Lite`（FTTR 从光猫）预编译固件及全套免拆工具。
 
 > ⚠️ **仅限 ZTE ZXHN G7615AV5（`vid=104`，原厂 `kernel1/2` 各 48 MiB）使用！严禁跨机型刷写！**
 
 ---
 
-## 一、预编译固件与 ZTE-BootWeb 分区架构（见 [Releases](https://github.com/vhu231/ZWRT-G7615AV5/releases)）
+## 文档导航
 
-### 1. 固件规格
+| 文档 | 内容说明 |
+| :--- | :--- |
+| [Linux / macOS 刷机指南](docs/flashing-linux-macos.md) | `zteOnu` V3 编译/交叉编译、Linux (`nmcli`/`ip`) 与 macOS 网卡配置、**树莓派/无头 Linux 跳板机实操**、全分区备份与一键刷机 |
+| [Windows 刷机指南](docs/flashing-windows.md) | PowerShell 改 MAC 与静态 IP、`.bat` 一键入口、`ZTE-BootWeb刷机工具.exe` GUI 流程与常见问题 |
+| [刷后配置、光猫迁移与排障](docs/post-flash-migration.md) | SSH 公钥、Wi-Fi 初始加密、原运营商光猫（GPON/PPPoE/IPv6-PD/硬件桥接）迁移、**关闭默认 DNS 劫持**与 PPPoE/BRAS 排障 |
+| [ZTE-BootWeb 架构、救砖与还原](docs/bootweb-and-recovery.md) | 185 MiB 不死引导分区设计、3 种进入恢复台方式、双系统切回原厂、彻底卸载还原与 3.3V USB-TTL 救砖 |
+| [FTTR 主从组网与源码编译](docs/fttr-and-building.md) | Full 主光猫 + Lite 从光猫零配置光纤/有线组网、光衰与实测数据、Linux / WSL 从源码复现编译 |
+
+---
+
+## 预编译固件规格
 
 | 版本 | 适用场景 | 压缩参数 | 核心特性与内置软件 |
 | :--- | :--- | :--- | :--- |
-| **高大全版 (`Full`)** | 一步到位日常主力（纯净无 iStore） | SquashFS XZ<br>**`1 MiB` 块大小** | 完整 ZWRT ZFP V4.0 硬件加速 + 原生 MT7916 Wi-Fi 6 & WOE + Combo PON + 1G2.5G FTTR (`zte-fttrd`) + EasyMesh (`zte-meshd`) + `Design` / `Argon` / `WinBox`（内置不设为默认，含 ZWRT & LEDE 原生桌面适配插件）多主题 + 内置 **`zte-boot`（BootWeb 引导切换工具）** + `luci-app-zte-iptv` + `luci-app-prism`（NPU 直通双核分流）+ `luci-app-flowproxy` + `luci-app-fwupdate` + `Diskman` + `Samba4` + `CIFS` + `VSFTPD` + `FileTransfer` + `TTYD` + `DDNS` + `UPnP` + `WOL` + `usteer` 漫游 + `CPU 调频 (cpufreq)` + `一键释放内存 (ramfree)` + `Vlmcsd KMS` + `OpenVPN Server`（首启零阻塞 + `kmod-npu-tun` 硬件加速）+ `luci-app-zte-audit` NPU 行为审计 + `luci-app-lumen` 轻量网关 + 双 USB 存储（ext4/exFAT/NTFS3/FAT，`automount` + `autosamba`）+ **ZRAM `lzo-rle` 内存压缩** + **`br-lan` 组播 SSDP/WSD/mDNS `raw_prerouting NOTRACK` 免连接跟踪优化** + `bash`/`unzip`/`coreutils-timeout`/`ss`/`htop`/`iperf3`/`curl`/`nano` |
-| **Lite 版 (`Lite`)** | FTTR 从光猫 | 同上 | ZWRT 默认软件集（硬件加速、Wi-Fi 6、PON、`zte-fttrd`、`zte-meshd`、LuCI）+ `TTYD` + `usteer` + `iperf3` / `htop` / `curl` + ZRAM；不含存储、共享、VPN 等应用 |
+| **高大全版 (`Full`)** | 主光猫 / 一步到位日常主力（无 iStore） | SquashFS XZ (`1 MiB`) | ZFP V4.0 全栈硬件加速 + MT7916 Wi-Fi 6 & WOE + Combo PON + FTTR (`zte-fttrd`) + EasyMesh (`zte-meshd`) + `Design` / `Argon` / `WinBox` 多主题 + `zte-boot` + IPTV / Prism / FlowProxy / FWUpdate / Diskman / Samba4 / CIFS / VSFTPD / FileTransfer / TTYD / DDNS / UPnP / WOL / usteer / CPU 调频 / OpenVPN Server（`kmod-npu-tun`）/ NPU 审计 / Lumen / USB 自动挂载与共享 / ZRAM `lzo-rle` |
+| **Lite 版 (`Lite`)** | FTTR 从光猫（或极简 AP/节点） | SquashFS XZ (`1 MiB`) | 硬件加速、Wi-Fi 6、PON、`zte-fttrd`、`zte-meshd`、LuCI、`TTYD`、`usteer`、`iperf3`/`htop`/`curl`、ZRAM；首次开机默认开启从光猫自动加入主光猫与 Mesh（`backhaul_mode=wired`） |
 
-两个版本的区别在首次开机的默认设置：**Full 默认打开 FTTR 口的 mini-OLT（主光猫）**，**Lite 默认打开从光猫自动模式**。用法见[第四节](#四fttr-主从组网)。
-
-### 2. 默认推荐：ZTE-BootWeb 免拆不死引导架构（零变砖风险）
-
-相比覆盖原厂 `kernel1` 的传统直刷方案，本工具包默认采用 **ZTE-BootWeb 网页版 U-Boot 恢复台架构**：
-- **原厂引导与主系统 100% 完好保留**：`mtd0 ~ mtd7`（含 `bootrom`、`u-boot`、校准参数 `parameter tags` / `wlan`、`usercfg` 以及 **48 MiB 原厂主系统 `kernel1 @ 0x01700000`**）全程只读保护、分毫不改；
-- **空闲分区驻留恢复台**：`bootweb-g7615av5.uImage`（62 KiB）与 `ZXBW` 状态块仅写入原厂闲置全空分区 `mtd6 (middle @ 0x01100000, 6 MiB)`；
-- **185 MiB 统一动态 UBI（`0x04700000..0x10000000`）**：将 `kernel2 + osgi1 + osgi2 + plugin_data` 合并为统一 UBI（内含 `ubi0:kernel` + `ubi0:rootfs` + `ubi0:rootfs_data`，剩余 `/overlay` 约 **140+ MiB**），直接兼容本仓库 `*-squashfs-sysupgrade.bin` 的 BootWeb 网页刷入与后续 LuCI / SSH 在线 `sysupgrade`；
-- **免受 Windows 防火墙拦截**：备份与推送全程采用 `zx_recv` / `tcp-send` **电脑主动向光猫出站直推/直拉（TCP 18089/18090 + CRC32 & SHA-256 双重校验）**，无需放行任何本机入站端口。
+### 默认刷机架构（ZTE-BootWeb 不死引导）
+- **原厂主系统只读保留**：`mtd0 ~ mtd7`（含 `u-boot`、校准参数与 48 MiB 原厂 `kernel1`）分毫不改，随时可单次切回或彻底还原。
+- **独立恢复台 + 185 MiB 统一 UBI**：62 KiB `bootweb-g7615av5.uImage` 驻留空闲 `mtd6 (middle)`，`kernel2 + osgi1 + osgi2 + plugin_data` 合并为 185 MiB 动态 UBI（`/overlay` 约 140+ MiB）。
+- **免防火墙出站直推**：通过 `zx_recv` / `tcp-send` 由电脑主动向光猫 TCP `18089/18090` 推拉并校验 CRC32 + SHA-256（同样支持传统两阶段 `initramfs` 217 MiB UBI 布局）。
 
 ---
 
-## 二、一键免拆部署教程（支持多台批量刷机）
+## 快速开始
 
-### 第 1 步：下载本仓库（开箱即用，已内置全部固件与工具）
-直接克隆或下载本仓库 ZIP 到本地目录（例如 `C:\ZWRT-G7615AV5`），确保本机已安装 **Python 3** 和 Windows 自带 **OpenSSH (`ssh`)** 即可——**仓库内已直接打包好全部预编译固件与工具**：
-- `tools\zteOnu.exe`（支持 2024–2026 `webFac` V3 协议自动开启原厂临时 Telnet，已开 `root / Zte521` 的机器自动直连）
-- `tools\bootweb-g7615av5.uImage` / `tools\zx_bootweb_ctl` / `tools\zx_recv.b64`（G7615AV5 专属 ZTE-BootWeb 网页恢复台与免防火墙出站传输组件）
-- `tools\ZTE-BootWeb刷机工具.exe`（独立 Windows 图形界面版 BootWeb 刷入工具，供已开 Telnet 后偏好 GUI 手动刷机的用户选用）
-- `firmware\zwrt-zte-zx279133-zte_g7615av5-squashfs-sysupgrade.bin`（高大全版正式固件，无 iStore）
-- `firmware\zwrt-zte-zx279133-zte_g7615av5-initramfs.itb` + `tools\mtd_flash_aarch64`（传统两阶段兼容模式备用）
+> **刷前接线前提**：拔掉光猫光纤，接通电源，网线直连光猫千兆 **LAN2 / LAN3 / LAN4** 口（BootWeb 与内存引导阶段请勿插 `LAN1` 2.5G 口）。
 
-### 第 2 步：电脑网卡前置设置（**必做前提**，批量刷多台只需设置一次）
-以**管理员身份**打开 PowerShell，将直连光猫的网卡（示例为 `以太网 2`，请替换为你的实际网卡名）修改物理 MAC 为 `000729553557`，并**设置静态 IP `192.168.1.100 / 255.255.255.0`**：
+### 1. Linux / macOS 本机直连
+```bash
+# 1) 编译支持 V3/2026 协议的 zteOnu（需要 git 与 go；v0.1.3 正式版不含该协议）
+./scripts/build_zteonu.sh
 
-```powershell
-# 1. 修改直连网卡物理 MAC（中兴 webFac V3 开 Telnet 校验要求）
-Set-NetAdapterAdvancedProperty -Name "以太网 2" -RegistryKeyword "NetworkAddress" -RegistryValue "000729553557"
-Restart-NetAdapter -Name "以太网 2"
+# 2) 配置直连网卡（先 --dry-run 预览，确认无误再加 --apply；会自动设 never-default 避免抢占主网路由）
+./scripts/setup_net_unix.sh --iface eth0 --dry-run
+./scripts/setup_net_unix.sh --iface eth0 --apply
 
-# 2. 设置静态 IP（单网卡标准环境，带网关 192.168.1.1）
-netsh interface ip set address "以太网 2" static 192.168.1.100 255.255.255.0 192.168.1.1
+# 3) 全分区备份 + 刷入 ZTE-BootWeb + 刷入 Full 固件并自动验收（或加 --edition lite）
+./scripts/flash_unix.sh --bind-ip 192.168.1.100
 
-# 注意：如果你的电脑还有另一张网卡（如主网）下也存在 192.168.1.1，
-# 请省略末尾网关参数，避免默认路由冲突：
-# netsh interface ip set address "以太网 2" static 192.168.1.100 255.255.255.0
+# 4) 刷完后恢复网卡原 MAC 与 DHCP
+./scripts/setup_net_unix.sh --iface eth0 --restore --apply
 ```
+> 详细步骤（含 **无头 Linux / 树莓派跳板机交叉编译与远端刷机**）见 [docs/flashing-linux-macos.md](docs/flashing-linux-macos.md)。
 
-> **为什么要先设静态 IP？** `BootWeb` 网页恢复台（`http://192.168.1.1/`）运行于 U-Boot 阶段，不提供 DHCP 服务；提前设好 `192.168.1.100/24` 可保证原厂系统 → BootWeb 恢复台 → ZWRT 正式系统三阶段无缝直连。
+### 2. Windows 一键运行
+1. 管理员 PowerShell 修改直连网卡 MAC 为 `000729553557` 并设置静态 IP `192.168.1.100/24`；
+2. 双击运行 `一键刷机_G7615AV5.bat`（仅备份运行 `仅备份全分区_G7615AV5.bat`，仅装恢复台运行 `刷入BootWeb恢复台_G7615AV5.bat`）。
+> 详细命令与多网卡/乱码排查见 [docs/flashing-windows.md](docs/flashing-windows.md)。
 
-### 第 3 步：连接光猫并一键刷机（支持全自动或网页手动两种方式）
-1. **拔掉光猫光纤**，接通电源，网线直连电脑与光猫 **千兆 LAN2 / LAN3 / LAN4 口**。
-   > ⚠️ **网口提示**：BootWeb 恢复台与内存引导阶段**请勿插 2.5G 口（`lan1`）**，刷机全程请插光猫的 **LAN2 / LAN3 / LAN4 千兆口**。
-2. 等待光猫启动完成，任选以下方式运行：
-
-#### 方式 A（推荐）：一键全自动「备份 + BootWeb + 高大全固件 + 自动验收」
-直接双击运行 **`一键刷机_G7615AV5.bat`**，直接按回车选择默认模式 **`[1]`**，脚本将全自动完成（全程无需人工干预，**期间切勿断电或拔网线**）：
-1. **自动开 Telnet**：调用 V3 版 `zteOnu.exe`（80 端口，默认超密 `CMCCAdmin / aDm8H%MdA`；若该机已开 `root / Zte521` 或已处于 BootWeb 恢复台则自动识别接管）；
-2. **阶段 0（免防火墙出站全分区备份）**：分块导出 `mtd1`~`mtd11`（全部 256 MiB 分区 + `setmac` + 原厂 U-Boot `env`）至 `backups\G7615AV5_<SN>_<MAC>_<时间戳>\`，**CRC32 + SHA-256 双向校验**；
-3. **阶段 1（安装 ZTE-BootWeb 到 `mtd6`）**：校验原厂 `kernel1` 头部与 CRC32 完好，将 `bootweb-g7615av5.uImage` 安装至空闲 `mtd6 (middle @ 0x01100000)` 并重启进入 `http://192.168.1.1/` 恢复台（约 20~25 秒）；
-4. **阶段 2（BootWeb HTTP 自动刷入高大全固件）**：直连 BootWeb API（自动绕过 Windows 系统代理），自动执行首次「重建 185 MiB UBI」→ 上传并校验刷入 `firmware\zwrt-zte-zx279133-zte_g7615av5-squashfs-sysupgrade.bin` → 自动重启；
-5. **阶段 3（正式版自动验收）**：等待 ZWRT SSH 上线，自动核验机型、`zte-boot status`、`/overlay` 空间并运行 `zwrt-ppu-selftest --quick`。
-
-#### 方式 B：先刷入 BootWeb 网页恢复台，再在浏览器手动选包刷机
-- 双击运行 **`刷入BootWeb恢复台_G7615AV5.bat`**（自动开 Telnet + 备份 + 刷入 BootWeb），或开启 Telnet 后运行 **`tools\ZTE-BootWeb刷机工具.exe`** 点击「一键刷入 BootWeb 引导」；
-- 约 20~25 秒后浏览器自动打开 **`http://192.168.1.1/`**（ZTE BootWeb 恢复台）：
-  1. **【首次刷机必做】** 点击 **「重建 UBI」** 并确认（约 5~10 秒完成，后续升级无需重复重建）；
-  2. 选择 `firmware\zwrt-zte-zx279133-zte_g7615av5-squashfs-sysupgrade.bin`，点击 **「上传并刷入固件」**；
-  3. 进度条完成后点击 **「立即重启设备」**，等待约 55~65 秒即可进入 ZWRT 系统（`http://192.168.1.1/`）。
-
-### 第 4 步：刷机完成与网卡恢复
-- 刷完后浏览器访问 **`http://192.168.1.1`**（用户名 `root`，默认无密码；可在「系统 → 语言和界面」自由切换 `Design` / `Argon` / `WinBox` 主题）。
-- 全部机器刷完后，可恢复电脑网卡原 MAC 与 DHCP：
-  ```powershell
-  Remove-NetAdapterAdvancedProperty -Name "以太网 2" -RegistryKeyword "NetworkAddress"
-  Restart-NetAdapter -Name "以太网 2"
-  netsh interface ip set address "以太网 2" dhcp
-  ```
+### 3. 刷完之后
+- 管理地址：`http://192.168.1.1/`（用户名 `root`，默认无密码）。
+- 若要作为主光猫替换运营商光猫接入宽带，请继续阅读 [docs/post-flash-migration.md](docs/post-flash-migration.md)（包含 GPON 参数迁移、关闭默认 DNS 劫持及 PPPoE 排障）。
 
 ---
 
-## 三、ZTE-BootWeb 日常救砖、双系统切回原厂与卸载还原
+## 已实机验证批次
 
-### 1. 日常随时进入 BootWeb 恢复台（`http://192.168.1.1/`，约 20~25 秒就绪）
-电脑网口设静态 IP `192.168.1.100/24` 并插光猫千兆 LAN2/LAN3/LAN4 口，任选其一：
-- **方式 1（推荐，免卡针物理按键）**：断电状态下**按住机身侧面的 `WiFi (WLAN)` 键或 `LED` 指示灯键**再插电，约 17 秒看到**红色故障灯闪烁**后松手，即可进入 `http://192.168.1.1/`。
-- **方式 2（Reset 复位孔）**：先插电等待约 **4~5 秒**（待电源绿灯亮起，避开原厂 U-Boot 通电初段的 TFTP `upgrade.bin` 探测），再按住 `Reset` 键至红灯快闪时松手。
-- **方式 3（ZWRT SSH / TTYD 命令行）**：
-  ```bash
-  zte-boot bootweb && reboot
-  ```
-
-### 2. 切回原厂主系统 / 彻底还原原厂
-- **临时引导回原厂主系统（保留 ZWRT 与 BootWeb）**：
-  - 在 BootWeb 网页点击 **「引导进入原厂系统（保留 BootWeb）」**，或在 ZWRT SSH 执行 `zte-boot oem && reboot`，设备将单次引导原厂主系统 `kernel1`（再次重启或按住 WiFi/LED 键插电仍可回到 ZWRT / BootWeb）。
-- **彻底恢复原厂分区并卸载 BootWeb**：
-  1. `mtd0 ~ mtd7`（含引导、校准及原厂主系统 `kernel1`）从未被改动，无需还原；
-  2. 若曾执行过「重建 UBI」，在 BootWeb 网页展开 **「展开原厂分区还原列表」**，依次选齐 `backups\` 目录下的 `mtd8_kernel2.bin`、`mtd9_osgi1.bin`、`mtd10_osgi2.bin`、`mtd11_plugin_data.bin`，点击 **「上传并还原」** 自动写回并逐页校验；
-  3. 点击 **「卸载 BootWeb 并恢复原厂引导」**，校验 `kernel1` 通过后将自动恢复原厂 U-Boot 环境变量并清空 `middle` 分区，重启彻底回到出厂状态。
-
----
-
-## 四、FTTR 主从组网
-
-### 1. 接线与零配置自动入网（支持光纤分光、多级菊花链与有线 ETH 接入）
-1. 主光猫刷 **Full**（若需全屋统一 Wi-Fi，在主光猫 LuCI「无线与组网」开启一次 Mesh 并设置主 Wi-Fi 名称与密码），从节点刷 **Lite**。
-2. **光纤接入**：从主光猫（或前一级从光猫）的 **FTTR 口**接到从光猫的 **PON 口**（支持分光器星型与多级菊花链，Lite 默认同时开启本机下行 FTTR 光口）；**网线接入**：直接用网线将主路由 LAN 口接到 Lite 任意以太网口（`lan1`–`lan4`）。
-3. **Lite 侧零配置即插即用（默认关闭无线回程 `backhaul_mode=wired`）**：
-   - **光纤 FTTR 接入**：识别到主光猫后自动把 `pon` 加入 `br-lan`、开 STP 且光纤优先、开 NPU 无标签硬件转发（`l2br_gpon_untagged=Y`）、关本机 DHCP 并改 DHCP 客户端（保留 `169.254.x.x` 应急地址）；随后免按 WPS 约 **3.4 秒**自动加入主光猫 Mesh 并同步 Wi-Fi。
-   - **有线 ETH 接入**：Lite 默认以 `role=agent` + `onboard_state=unconfigured` + `backhaul_mode=wired` 监听有线口，网线探测到主路由后约 **3–8 秒**自动关闭本机 DHCP、切换 LAN 为 DHCP 客户端、完成 DH-1536 加密配对并同步 Wi-Fi（未探测到主节点前保持 `192.168.1.1` 独立路由）。
-
-| 从节点（Lite）状态 | 行为 |
-| :--- | :--- |
-| 刷完或恢复出厂，未接主节点 | 普通独立路由：`192.168.1.1`，自带 DHCP 服务器，`zte-meshd` 处于仅监听有线口待命态（默认关闭无线回程） |
-| 光纤接 ZWRT 主光猫（或级联中继从光猫） | 自动切为从光猫桥接并开 NPU 硬件转发；若主光猫已开 Mesh，随后约 3.4 秒免按键自动加入 Mesh 并同步 Wi-Fi |
-| 网线（ETH）接 ZWRT 主路由 | 自动探测主路由、关闭本机 DHCP、LAN 改 DHCP 取址并免按键自动加入 Mesh 同步 Wi-Fi（无线回程保持关闭） |
-| 光纤 / 网线断开 | 保持子节点与 Mesh 设置，不会自己变回路由；接回后自动恢复 |
-| PON 口改接运营商或其他 OLT（或关闭从光猫模式） | 自动恢复加入前的网络、DHCP 与 Mesh 配置 |
-| 长按 Reset 恢复出厂 | 回到第一行，再接上主节点会重新自动加入 |
-
-- 断纤时拿不到 DHCP 地址，可以用固定的备用地址登录：`zte-fttr-slave status` 或 LuCI「PON 光口接入」状态卡片会显示 `169.254.x.x`（电脑设成自动获取即可访问）。
-- 手动开关：LuCI「PON 光口接入 → 参数配置」中的「FTTR 从光猫模式」「FTTR 从光猫硬件转发」「FTTR 从光猫自动加入 Mesh」，或命令 `zte-fttr-slave enable` / `zte-fttr-slave disable`。Full 版也可手动打开当作从光猫使用。
-- `lan` 网桥开了 VLAN 过滤时不会自动加入，日志里会说明。
-
-### 2. 光衰
-两台直接用短光纤对接时光太强：实测从光猫收光约 `-6 dBm`，超过 GPON B+ 的过载上限 `-8 dBm`。建议每跳主从之间总衰减 **13～15 dB**（1:8 分光器，或加 10 dB 固定衰减器，使收光落在 `-13 ~ -20 dBm` 最佳区间）。从光猫的收发光可在主光猫 Mesh 拓扑 / 节点卡片、FTTR 概览页与 `ubus call zte.fttr status` 中查看（已自动隐藏无效的 `-40 dBm` 占位值），偏强或弱光时给出分级提示。
-
-### 3. ZWRT-Mod 与上游 `fxfall/ZWRT` 的区别及上游 PR 进度
-本仓库固件直接基于 **[vhu231/ZWRT-Mod](https://github.com/vhu231/ZWRT-Mod)** `next` 分支（已同步上游 `fxfall/ZWRT@665d5841a3`）构建，不再另外打补丁：
-
-| 差异项 | 上游 `fxfall/ZWRT` | 本项目 `ZWRT-Mod` / `ZWRT-G7615AV5` | 对应上游 PR |
+| 出厂批次 | 原厂版本（主 / 备） | 开 Telnet 方式 | 刷机与验收结果 |
 | :--- | :--- | :--- | :--- |
-| **FTTR mini-OLT & 误码相位自愈** | 基础 mini-OLT 框架，上行异常测距相位需手动重拔光纤 | 2 倍过采样、完整测距/OMCI 闭环 + `zte-fttrd r16` 持续 `URX_BIP_ERR` 监控与自动 `zx201_relock()` 6 秒自愈 | [#304](https://github.com/fxfall/ZWRT/pull/304) |
-| **FTTR / ETH 从节点自动入网 + 自动入 Mesh** | 需手工桥接与手工按 WPS 配对 Mesh | `zte-fttr-slave` 零配置自动桥接 LAN，且 Lite 默认开启有线/光纤自动探测入 Mesh（ETH 网线与 FTTR 光纤均免按键自动配对，默认关闭无线回程 `backhaul_mode=wired`） | [#309](https://github.com/fxfall/ZWRT/pull/309)、[#317](https://github.com/fxfall/ZWRT/pull/317) |
-| **NPU 硬件加速与稳定性加固** | FTTR 伴随光口上行/从光猫桥接/组播未走 NPU；2.5G 上联限速与若干边界未加固 | 从光猫 + 主光猫二层/NAT/组播全 NPU 硬件转发（带 3 分钟异常重启保护 `held`）；`pon` STP/`BR_ISOLATED` 防环、单终端漫游免全局 `topology_reset()`、`PPU_CORE_AGCLK` 门控、MISS Q4 标记、RJ45 Q4 避让与动态端口、移除 920M 限速下限、过滤死 `vid!=0` SDT `0x0c` 与活跃流保活 | [#307](https://github.com/fxfall/ZWRT/pull/307)、[#308](https://github.com/fxfall/ZWRT/pull/308) |
-| **Mesh/FTTR 节点合并与 LuCI 修订** | 从光猫在 Mesh 中重复显示两次；子节点模式强迫填密码；`lan_pool` 混入 `fttr0` | 按 GPON SN 自动合并 FTTR+Mesh 节点并展示真实多跳菊花链树；子节点免密码；`lan_pool` 排除 `fttr*`/`mini-olt`；全面修订 Mesh/FTTR/PON 遥测、文案与 EPON 汉化 | [#306](https://github.com/fxfall/ZWRT/pull/306)、[#315](https://github.com/fxfall/ZWRT/pull/315)、[#317](https://github.com/fxfall/ZWRT/pull/317) |
-| **Full 冷启 Wi-Fi 60s EEPROM 修复** | Full 固件冷启偶尔出现 60s EEPROM 超时 | `zte-wlan-caldata r3` 提前至 `preinit` 准备校准，冷启 18–21s 零超时；移除 `autosamba` 30s 死等 | Mod 专属（[#10](https://github.com/vhu231/ZWRT-G7615AV5/issues/10)） |
-| **PON 同口 ONU 统计 & OLT 校时** | 无 | 被动记录同 PON 口注册过的 ONU 列表 + 注册时从 OLT 自动校时（`olt_time=1`） | Mod 专属 |
-
-### 4. 实测记录（2026-12-18，三台 G7615AV5 菊花链，`ZWRT-Mod`）
-- **三机两跳菊花链硬件转发（主光猫 Full → 从光猫 1 Lite 中继 → 从光猫 2 Lite 叶子）**：
-  - 3 台全部 `zwrt-ppu-selftest` **9/9 PASS**，`dmesg` 零告警，Full 冷启 17.8–20.7s 直接加载 Wi-Fi EEPROM 零超时。
-  - 两跳下行 `958 Mbit/s`（主光猫 CPU 空闲 96%，中继从光猫 1 空闲 96.2% / 软中断 0.3%）；上行遇异常测距相位时 `zte-fttrd` 6 秒自动重锁自愈，恢复后 1 跳上行 `931 Mbit/s`、2 跳上行 `928 Mbit/s`（0 重传、0 BIP 误码）。
-- **零配置自动加入 LAN + 自动加入 Mesh（2 跳叶子从光猫 2 冷测）**：
-  - 清空从光猫 2 全部 `zte_mesh` 配置（`enabled=0`、无 token、无 `controller_id`），主光猫完全不点配对/WPS，仅重启 `zte-fttr-slave`：**3.4 秒**内穿透 2 跳光路自动完成 `onboard_state=bound`、同步主光猫 `mesh_token` 与 Wi-Fi SSID/密码，且不中断 LAN/SSH；主光猫 Mesh 概览精确显示 `online_nodes=3`（零重复节点）与真实三层树 `主光猫 → 从光猫 1 → 从光猫 2`。
-- **双机并发、NAT、组播与漫游（`0464f95069`）**：
-  - 手机连从光猫 5G 打主光猫 2.5G 口：下行 1450–1592 Mbit/s、上行 860–940 Mbit/s，主光猫空闲 97%、从光猫空闲 85%+；
-  - 从光猫光纤 1049 Mbit/s + 手机主光猫 Wi-Fi 769 Mbit/s 并发打 2.5G 口合计约 1.8 Gbit/s，主光猫空闲 89%；
-  - 经主光猫 NAT 上传约 675 Mbit/s 时软中断 <1%（关闭硬件转发后约 44%）；上联口组播复制到光口和 2.5G 口 100/100 零经 CPU（需在 `br-lan` 开 IGMP snooping）；
-  - 802.11v + 802.11r 漫游 3/3 成功，漫游后仍维持 Wi-Fi 硬件转发；2.5G → 1G 22 次与 100M/10M → 2.5G 11 次切速全正常。
-
-**已知限制**
-- 打开「双频合一」后同一设备 2.4G/5G 间的 802.11r 切换尚未在新版上重新压测，因此新装默认保持关闭（`smart_connect=0`、`backhaul_mode=wired`），可在 Mesh 页面按需开启。
-- 组播走 NPU 硬件复制需在 `br-lan` 开启 IGMP snooping（默认未开，未开时由 CPU 正常转发）；运营商 IPTV 组播 VLAN 与原厂系统从光猫（如 G1615）混接 ZWRT 主光猫尚未实测。
-- 主光猫硬件转发的 3 分钟重启保护（`held`）仅对异常硬复位生效（死机/看门狗/断电），正常 `reboot` 不触发；打开后可在 LuCI「FTTR 全光组网 → 从光猫准入与业务」重新保存恢复。
-- FTTR 开启且 2.5G 口协商在 10M/100M 时不做上联限速（与上游一致），大流量下可能有少量重传。
+| **2024.09** | `V3.0.6P3N3` / `V3.0.6P2N8` | `zteOnu` V3（80 端口） | `zwrt-ppu-selftest --quick` `9/9 PASS`，自动避让 `mtd8` 出厂坏块 |
+| **2025.03** | `V3.0.6P3N4` / `V3.0.6P3N4` | `zteOnu` V3（80 端口 / 含 Linux ARM64 跳板机实测） | `zwrt-ppu-selftest --quick` `9/9 PASS`，2.5G 口热插拔与双频 Wi-Fi 正常 |
 
 ---
-
-## 五、实机兼容性与验收记录
-
-### 已实机验证兼容批次（ZTE ZXHN G7615AV5，中国移动版，`vid=104`）
-
-| 出厂批次 | 原厂软件版本（主 / 备） | 出厂运行槽位 | 开 Telnet 方式 | 刷机与验收状态 | 备注 |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **2024.09** | `V3.0.6P3N3` / `V3.0.6P2N8` | `rootfs1` (`mtdblock12`) | `zteOnu` V3（80 端口，免改 MAC 可开） | ✅ **完全兼容**<br>高大全版 `9/9 PASS` | 实测 `mtd8` 含 `0xfc0000` 出厂坏块，自动避让坏块一次刷通；首启 DHCP 正常 |
-| **2025.03** | `V3.0.6P3N4` / `V3.0.6P3N4` | `rootfs2` (`mtdblock13`)<br>或 `rootfs1` (`mtdblock12`)，因机而异 | `zteOnu` V3（80 端口） | ✅ **完全兼容**<br>高大全版 `9/9 PASS`（2 台） | 首启 DHCP 正常，2.5G 口（`lan1`）5/5 热插拔秒连 |
-
-### 已实机验证的在线升级（ZWRT → 新版 ZWRT）
-
-| 固件版本 | 升级方式 | 验证机器 | 验收状态 |
-| :--- | :--- | :--- | :--- |
-| [`v2026.12.15-aae414d`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.15-aae414d) 高大全版 | 在 `v2026.12.14-acfe6cb` 上执行 `sysupgrade`，**保留配置** | 2 台 2025.03 批次（`192.168.200.1` / `201.1`）+ 安卓 `SO-54C` | ✅ 2/2 台 `zwrt-ppu-selftest --quick` **9/9 PASS**；2.4G+5G 双频并发 `iperf3` + 20 轮秒级重连风暴 `dmesg` 零告警、零 BAID/ZCAM 泄漏 |
-| [`v2026.12.14-acfe6cb`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.14-acfe6cb) 高大全版 | 在已刷 ZWRT（`r38613-272deb42d7`）上执行 `sysupgrade`，**保留配置** | 2 台 2025.03 批次（`rootfs1` / `rootfs2` 各 1 台） | ✅ 2/2 台 `zwrt-ppu-selftest --quick` **9/9 PASS**；原配置完整保留，NPU 行为审计 / Lumen / automount / autosamba 正常 |
-
----
-
-## 六、常见问题与进阶用法
-
-- **自定义超管密码**（若某批次不是 `CMCCAdmin / aDm8H%MdA`）：
-  ```powershell
-  python scripts\flash_g7615av5.py --bind-ip 192.168.1.100 --web-user <账号> --web-pass <密码>
-  ```
-- **已开启 Telnet（如 `root / Zte521`）直接刷机**：
-  ```powershell
-  python scripts\flash_g7615av5.py --bind-ip 192.168.1.100 --telnet-user root --telnet-pass Zte521
-  ```
-- **刷 Lite 版（从光猫）**：
-  ```powershell
-  .\一键刷机_G7615AV5.bat --edition lite
-  ```
-  已经是 ZWRT 的机器可以直接在线升级；从别的版本换成 Lite 时不要保留配置：`sysupgrade -n <lite 固件>`。
-- **仅备份全分区不刷机**：双击运行 `仅备份全分区_G7615AV5.bat`（默认走免防火墙出站 TCP 高速备份）。
-- **仅刷入 BootWeb 恢复台不自动刷固件**：双击运行 `刷入BootWeb恢复台_G7615AV5.bat`（若无需本地备份可加 `--skip-backup` 参数，约 25 秒直进 `http://192.168.1.1/`）。
-- **使用旧版传统两阶段 `initramfs` 217 MiB 分区直刷**：在 `一键刷机_G7615AV5.bat` 菜单选 `3`，或运行 `python scripts\flash_g7615av5.py --legacy-initramfs --bind-ip 192.168.1.100`。
-- **自行在 Linux / WSL 从源码复现编译**（与 GitHub Actions 同一套流程）：
-  ```powershell
-  wsl -u root -- bash scripts/wsl_build_g7615av5_full.sh   # 高大全版 / 主光猫 (无 iStore，含 BootWeb 支持) → firmware\
-  wsl -u root -- bash scripts/wsl_build_g7615av5_lite.sh   # Lite 版 / 从光猫                             → firmware\lite\
-  wsl -u root -- bash scripts/wsl_build_g7615av5.sh        # 传统过渡 initramfs.itb                → firmware\
-  ```
-- **极端情况 TTL 救回原厂**（3.3V USB-TTL，`115200 8N1`，严禁接 VCC，中断进 U-Boot）：
-  ```text
-  setenv bootcmd 'zxboot'
-  setenv mtdparts 'mtdparts=spi-nand0:256m@0x0(whole flash),3m@0x0(u-boot),2m@0x300000(others),2m@0x500000(parameter tags),2m@0x700000(wlan),8m@0x900000(usercfg),6m@0x1100000(middle),48m@0x1700000(kernel1),48m@0x4700000(kernel2),44m@0x7700000(osgi1),44m@0xa300000(osgi2),49m@0xcf00000(plugin_data),48m@0x1700000(rootfs1),48m@0x4700000(rootfs2),'
-  saveenv
-  reset
-  ```
 
 ## 致谢与许可证
 
 - [fxfall/ZWRT](https://github.com/fxfall/ZWRT) — ZX279133 / ZX279132 平台与 ZFP V4.0 硬件加速底座
+- [vhu231/ZWRT-Mod](https://github.com/vhu231/ZWRT-Mod) & [vhu231/ZWRT-G7615AV5](https://github.com/vhu231/ZWRT-G7615AV5) — ZTE-BootWeb、FTTR 主从硬件转发与上游免拆工具链
 - [Septrum101/zteOnu](https://github.com/Septrum101/zteOnu) — 中兴光猫 `webFac` V3 开 Telnet 工具
 - [LianZiZhou/luci-theme-winbox](https://github.com/LianZiZhou/luci-theme-winbox) — WinBox 多窗口桌面主题
 
 ### 许可证说明（License）
-
-- **下游原创内容（MIT）**：本仓库原创的自动化备份/刷机脚本、烧录与引导控制辅助工具源码、批处理入口与文档（`scripts/`、`tools/mtd_flash.c`、`tools/zte_boot.c`、`*.bat`、`README.md`）采用 **[MIT License](LICENSE)** 开源。
-- **上游固件与第三方组件（跟随各自上游协议）**：Release 中发布的预编译固件镜像及第三方工具严格遵循其各自上游开源许可证——OpenWrt / ImmortalWrt / [fxfall/ZWRT](https://github.com/fxfall/ZWRT) 内核与平台层遵循 **GPL-2.0-only**，[Septrum101/zteOnu](https://github.com/Septrum101/zteOnu) 及各软件包均遵循其对应上游开源许可证。
+- **本仓库原创脚本、辅助工具源码与文档（`scripts/`、`tools/mtd_flash.c`、`tools/zte_boot.c`、`*.bat`、`docs/`、`README.md`）** 采用 **[MIT License](LICENSE)** 开源。
+- **固件镜像与第三方组件** 严格遵循各自上游开源许可证（OpenWrt / ImmortalWrt / ZWRT 内核与平台层遵循 **GPL-2.0-only**）。

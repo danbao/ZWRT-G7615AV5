@@ -14,7 +14,9 @@ import argparse
 import base64
 import hashlib
 import os
+import platform
 import re
+import shutil
 import socket
 import struct
 import subprocess
@@ -434,23 +436,66 @@ def get_local_ip_for(target_ip: str) -> str:
         s.close()
 
 
+def resolve_default_zteonu() -> Path:
+    """Resolve the default zteOnu binary path for the current OS and CPU architecture."""
+    if sys.platform == "win32":
+        return REPO_ROOT / "tools" / "zteOnu.exe"
+
+    os_name = "darwin" if sys.platform == "darwin" else "linux"
+    machine = platform.machine().lower()
+    arch_map = {
+        "x86_64": "amd64",
+        "amd64": "amd64",
+        "aarch64": "arm64",
+        "arm64": "arm64",
+        "i386": "386",
+        "i686": "386",
+        "x86": "386",
+    }
+    arch = arch_map.get(machine, machine or "amd64")
+
+    candidates = [
+        REPO_ROOT / "tools" / f"zteOnu-{os_name}-{arch}",
+        REPO_ROOT / "tools" / "zteOnu",
+    ]
+    for cand in candidates:
+        if cand.is_file():
+            return cand
+
+    found = shutil.which("zteOnu")
+    if found:
+        return Path(found)
+
+    return candidates[0]
+
+
 def open_telnet_via_zteonu(zteonu_path: Path, ip: str, http_port: int, web_user: str, web_pass: str):
-    print(f"[*] Running {zteonu_path.name} to open temporary factory Telnet on {ip}:{http_port}...")
-    try:
-        proc = subprocess.run(
-            [str(zteonu_path), "-i", ip, "--port", str(http_port), "-u", web_user, "-p", web_pass],
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-        out = proc.stdout + "\n" + proc.stderr
-        m = re.search(r"temp user:\s*(\S+),\s*pass:\s*(\S+)", out)
-        if m:
-            user, pwd = m.group(1), m.group(2)
-            print(f"[+] Telnet opened: user={user}, pass={pwd}")
-            return user, pwd
-    except Exception as e:
-        out = str(e)
+    if not zteonu_path.is_file():
+        if sys.platform != "win32":
+            out = (
+                f"zteOnu binary not found at {zteonu_path}. "
+                "Run ./scripts/build_zteonu.sh to compile V3/2026 zteOnu for this OS/arch."
+            )
+        else:
+            out = f"zteOnu binary not found at {zteonu_path}."
+        print(f"[!] {out}")
+    else:
+        print(f"[*] Running {zteonu_path.name} to open temporary factory Telnet on {ip}:{http_port}...")
+        try:
+            proc = subprocess.run(
+                [str(zteonu_path), "-i", ip, "--port", str(http_port), "-u", web_user, "-p", web_pass],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            out = proc.stdout + "\n" + proc.stderr
+            m = re.search(r"temp user:\s*(\S+),\s*pass:\s*(\S+)", out)
+            if m:
+                user, pwd = m.group(1), m.group(2)
+                print(f"[+] Telnet opened: user={user}, pass={pwd}")
+                return user, pwd
+        except Exception as e:
+            out = str(e)
 
     # Automatic fallback: probe standard ZTE permanent Telnet credentials (root / Zte521)
     print("[*] zteOnu webFac did not return temp credentials; probing existing Telnet (root / Zte521) on port 23...")
@@ -510,7 +555,7 @@ def main():
     parser.add_argument("--web-pass", default="aDm8H%MdA", help="Web super admin password")
     parser.add_argument("--telnet-user", default="", help="Existing Telnet username (skip zteOnu if set)")
     parser.add_argument("--telnet-pass", default="", help="Existing Telnet password")
-    parser.add_argument("--zteonu", default=str(REPO_ROOT / "tools" / "zteOnu.exe"), help="Path to zteOnu.exe")
+    parser.add_argument("--zteonu", default=str(resolve_default_zteonu()), help="Path to zteOnu binary (auto-detected per OS/arch)")
     parser.add_argument("--out-root", default=str(REPO_ROOT / "backups"), help="Backup root directory")
     parser.add_argument("--bind-ip", default="", help="Local source IP to bind (auto-detected if omitted)")
     parser.add_argument("--tftp-port", type=int, default=6969, help="Local TFTP UDP port (used only if --use-tftp)")
