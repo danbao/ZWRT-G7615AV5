@@ -12,7 +12,6 @@
 uci -q batch <<-'EOI'
 	set pon.main.enabled='1'
 	set pon.main.mode='gpon'
-	set pon.main.fttr_slave='0'
 	set pon.main.edition_default='1'
 	commit pon
 EOI
