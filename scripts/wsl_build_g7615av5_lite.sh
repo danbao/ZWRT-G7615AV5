@@ -45,6 +45,10 @@ CONFIG_PACKAGE_iperf3=y
 CONFIG_PACKAGE_curl=y
 CONFIG_PACKAGE_htop=y
 CONFIG_PACKAGE_openssh-sftp-server=y
+# Disabled on ZX279133: manual CPU frequency overrides can trigger bootloops (see #8)
+# CONFIG_PACKAGE_cpufreq is not set
+# CONFIG_PACKAGE_luci-app-cpufreq is not set
+# CONFIG_PACKAGE_luci-i18n-cpufreq-zh-cn is not set
 EOC
   zwrt_make_image
 }
