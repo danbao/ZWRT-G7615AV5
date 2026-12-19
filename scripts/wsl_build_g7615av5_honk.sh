@@ -60,11 +60,9 @@ build_honk() {
   [ -z "$tmp_honk_pkgs" ] || rm -rf "$tmp_honk_pkgs"
 
   rm -rf "$BUILD_DIR/package/daeuniverse/honk/src"
-  if [ -n "${HONK_SRC_LOCAL:-}" ]; then
-    [ -f "$HONK_SRC_LOCAL/Cargo.toml" ] || zwrt_die "HONK_SRC_LOCAL=$HONK_SRC_LOCAL is not a honk source tree"
-    rsync -a --exclude="/target/" "${HONK_SRC_LOCAL%/}/" "$BUILD_DIR/package/daeuniverse/honk/src/"
-  else
-    git clone --branch "$HONK_GIT_TAG" "$HONK_REPO" "$BUILD_DIR/package/daeuniverse/honk/src"
+  local use_honk_prebuilt=0
+  if [ -z "${HONK_SRC_LOCAL:-}" ] && [ "${HONK_PREBUILT:-1}" = "1" ]; then
+    use_honk_prebuilt=1
   fi
 
   # Replace external vmlinux-btf blob dependency with vmlinux-btf-builtin since this kernel compiles BTF in.
@@ -72,17 +70,93 @@ build_honk() {
   grep -Fq '+vmlinux-btf-builtin' "$BUILD_DIR/package/daeuniverse/honk/Makefile" \
     || zwrt_die "Failed to update +vmlinux-btf dependency in package/daeuniverse/honk/Makefile"
 
+  if [ "$use_honk_prebuilt" -eq 1 ]; then
+    local honk_asset honk_release_base honk_sha honk_tarball honk_tmp
+    case "${HONK_PREBUILT_VARIANT:-full}" in
+      full)       honk_asset="honk-core-${HONK_GIT_TAG}-aarch64-unknown-linux-musl-full.tar.gz" ;;
+      stock-full) honk_asset="honk-core-${HONK_GIT_TAG}-aarch64-unknown-linux-musl-stock-full.tar.gz" ;;
+      *) zwrt_die "Unsupported HONK_PREBUILT_VARIANT='${HONK_PREBUILT_VARIANT}' (expected 'full' or 'stock-full')" ;;
+    esac
+    honk_release_base="https://github.com/daeuniverse/honk/releases/download/${HONK_GIT_TAG}"
+    echo "[*] Using official prebuilt honk-core (${honk_asset}); skipping Rust toolchain & compilation"
+    honk_sha="$(curl -fsSL --retry 3 "${honk_release_base}/SHA256SUMS" | awk -v f="$honk_asset" '$2 == f || $2 == ("*" f) { print $1; exit }' | tr -d '\r\n')"
+    if ! printf '%s' "$honk_sha" | grep -Eq '^[0-9a-fA-F]{64}$'; then
+      zwrt_die "Failed to find SHA-256 for ${honk_asset} in ${honk_release_base}/SHA256SUMS"
+    fi
+    mkdir -p "$BUILD_DIR/dl" "$BUILD_DIR/package/daeuniverse/honk/src"
+    honk_tarball="$BUILD_DIR/dl/${honk_asset}"
+    if [ ! -f "$honk_tarball" ] || ! printf '%s  %s\n' "$honk_sha" "$honk_tarball" | sha256sum -c - >/dev/null 2>&1; then
+      echo "[*] Downloading ${honk_asset}"
+      curl -fsSL --retry 3 -o "${honk_tarball}.part" "${honk_release_base}/${honk_asset}"
+      printf '%s  %s\n' "$honk_sha" "${honk_tarball}.part" | sha256sum -c -
+      mv -f "${honk_tarball}.part" "$honk_tarball"
+    else
+      echo "[+] Reusing verified cached ${honk_tarball}"
+    fi
+
+    honk_tmp="$(mktemp -d)"
+    tar -xzf "$honk_tarball" -C "$honk_tmp"
+    local honk_bin honk_lic
+    honk_bin="$(find "$honk_tmp" -maxdepth 2 -type f -name honk-core | head -n 1)"
+    honk_lic="$(find "$honk_tmp" -maxdepth 2 -type f -name LICENSE | head -n 1)"
+    [ -n "$honk_bin" ] && [ -f "$honk_bin" ] || zwrt_die "honk-core missing from ${honk_asset}"
+    [ -n "$honk_lic" ] && [ -f "$honk_lic" ] || zwrt_die "LICENSE missing from ${honk_asset}"
+
+    readelf -h "$honk_bin" | grep -q 'AArch64' || zwrt_die "${honk_asset} honk-core is not an AArch64 ELF"
+    grep -aq "$HONK_GIT_TAG" "$honk_bin" || zwrt_die "${honk_asset} honk-core does not embed version ${HONK_GIT_TAG}"
+    grep -aq 'index.html' "$honk_bin" || zwrt_die "${honk_asset} honk-core does not embed doona UI"
+
+    install -m 0755 "$honk_bin" "$BUILD_DIR/package/daeuniverse/honk/src/honk-core"
+    install -m 0644 "$honk_lic" "$BUILD_DIR/package/daeuniverse/honk/src/LICENSE"
+    rm -rf "$honk_tmp"
+    echo "[+] Verified prebuilt honk-core (${HONK_GIT_TAG}, AArch64 static musl, embedded doona UI)"
+
+    python3 - "$BUILD_DIR/package/daeuniverse/honk/Makefile" <<'PYHONK'
+import re, sys
+from pathlib import Path
+
+p = Path(sys.argv[1])
+s = p.read_text(encoding="utf-8")
+replacement = (
+    "# Prebuilt static musl binary is already stripped; skip sstrip.\n"
+    "RSTRIP:=:\n\n"
+    "define Build/Compile\n"
+    '\t@test -x "$(PKG_BUILD_DIR)/honk-core"\n'
+    "endef"
+)
+s2, n = re.subn(r"(?ms)^define Build/Compile\n.*?^endef", replacement, s, count=1)
+if n != 1:
+    raise SystemExit(f"Failed to patch Build/Compile in {p}")
+p.write_text(s2, encoding="utf-8")
+PYHONK
+  else
+    if [ -n "${HONK_SRC_LOCAL:-}" ]; then
+      [ -f "$HONK_SRC_LOCAL/Cargo.toml" ] || zwrt_die "HONK_SRC_LOCAL=$HONK_SRC_LOCAL is not a honk source tree"
+      rsync -a --exclude="/target/" "${HONK_SRC_LOCAL%/}/" "$BUILD_DIR/package/daeuniverse/honk/src/"
+    else
+      git clone --branch "$HONK_GIT_TAG" "$HONK_REPO" "$BUILD_DIR/package/daeuniverse/honk/src"
+    fi
+  fi
+
   chmod -R a+rX,go-w "$BUILD_DIR/package/daeuniverse"
   find "$BUILD_DIR/package/daeuniverse" \( -path "*/files/*.init" -o -path "*/files/*.uci-defaults" -o -path "*/etc/init.d/*" -o -path "*/etc/uci-defaults/*" \) -type f -exec chmod 0755 {} +
   rm -rf "$BUILD_DIR"/bin/packages/*/*/honk*.apk "$BUILD_DIR"/build_dir/target-*/honk-*
 
   export HONK_VERSION HONK_GIT_TAG
-  zwrt_ensure_honk_rust_toolchain "$BUILD_DIR/package/daeuniverse/honk/src"
+  if [ "$use_honk_prebuilt" -eq 0 ]; then
+    zwrt_ensure_honk_rust_toolchain "$BUILD_DIR/package/daeuniverse/honk/src"
+  fi
 
   echo "[*] Adding extension feed for luci-app-argon-config"
   zwrt_add_third_feed
   echo "[*] Updating & installing feeds"
+  zwrt_reset_feeds_worktree
   ./scripts/feeds update -a
+  zwrt_trim_unused_feed_subpackages
+  if [ "${TAILSCALE_PREBUILT:-1}" = "1" ]; then
+    zwrt_patch_tailscale_prebuilt
+  fi
+  ./scripts/feeds update -i packages
   ./scripts/feeds install -a
 
   echo "[*] Configuring zte_g7615av5 Hardened Honk edition (builtin BTF, honk, Tailscale, Vantage)"

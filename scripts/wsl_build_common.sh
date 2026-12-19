@@ -20,15 +20,19 @@
 #   BUILD_DIR=/path   build tree, must be on a Linux filesystem (default ~BUILD_USER/zwrt-build)
 #   JOBS=N            parallel make jobs   (default: nproc)
 #   SKIP_DEPS=1       don't check / install apt build dependencies
-#   HONK_PKGS_REPO    daeuniverse openwrt-packages URL
-#   HONK_PKGS_SRC     local checkout of daeuniverse/openwrt-packages (optional)
-#   HONK_REPO         daeuniverse/honk URL
-#   HONK_SRC_LOCAL    local checkout of daeuniverse/honk (optional)
-#   HONK_GIT_TAG      honk git tag (default v0.1.0-beta.7)
-#   HONK_VERSION      honk apk version (default 0.1.0_beta7)
-#   VANTAGE_REPO      anothaDev/luci-theme-vantage URL
-#   VANTAGE_REF       luci-theme-vantage git ref (default v1.3.9)
-#   VANTAGE_SRC       local checkout of luci-theme-vantage (optional)
+#   HONK_PKGS_REPO        daeuniverse openwrt-packages URL
+#   HONK_PKGS_SRC         local checkout of daeuniverse/openwrt-packages (optional)
+#   HONK_REPO             daeuniverse/honk URL
+#   HONK_SRC_LOCAL        local checkout of daeuniverse/honk (optional; implies HONK_PREBUILT=0)
+#   HONK_GIT_TAG          honk git tag (default v0.1.0-beta.7)
+#   HONK_VERSION          honk apk version (default 0.1.0_beta7)
+#   HONK_PREBUILT         1 = use official aarch64-musl honk-core release binary (default: 1)
+#   HONK_PREBUILT_VARIANT full (jemalloc, default) or stock-full (stock malloc)
+#   TAILSCALE_PREBUILT    1 = use official arm64 static Tailscale binaries (default: 1)
+#   TAILSCALE_VERSION     override prebuilt Tailscale version (default: match feeds/packages)
+#   VANTAGE_REPO          anothaDev/luci-theme-vantage URL
+#   VANTAGE_REF           luci-theme-vantage git ref (default v1.3.9)
+#   VANTAGE_SRC           local checkout of luci-theme-vantage (optional)
 
 # Windows PATH entries leaked into WSL (spaces, parentheses) break the OpenWrt build.
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -47,6 +51,10 @@ HONK_REPO="${HONK_REPO:-https://github.com/daeuniverse/honk.git}"
 HONK_SRC_LOCAL="${HONK_SRC_LOCAL:-}"
 HONK_GIT_TAG="${HONK_GIT_TAG:-v0.1.0-beta.7}"
 HONK_VERSION="${HONK_VERSION:-0.1.0_beta7}"
+HONK_PREBUILT="${HONK_PREBUILT:-1}"
+HONK_PREBUILT_VARIANT="${HONK_PREBUILT_VARIANT:-full}"
+TAILSCALE_PREBUILT="${TAILSCALE_PREBUILT:-1}"
+TAILSCALE_VERSION="${TAILSCALE_VERSION:-}"
 VANTAGE_REPO="${VANTAGE_REPO:-https://github.com/anothaDev/luci-theme-vantage.git}"
 VANTAGE_REF="${VANTAGE_REF:-v1.3.9}"
 VANTAGE_SRC="${VANTAGE_SRC:-}"
@@ -56,20 +64,23 @@ ZWRT_MARKER=".git/zwrt-g7615av5-build"
 ZWRT_OUT_SUBDIR="bin/targets/zte/zx279133"
 export REPO_DIR ZWRT_REPO ZWRT_BRANCH ZWRT_SRC WINBOX_REPO WINBOX_SRC \
   HONK_PKGS_REPO HONK_PKGS_SRC HONK_REPO HONK_SRC_LOCAL HONK_GIT_TAG HONK_VERSION \
+  HONK_PREBUILT HONK_PREBUILT_VARIANT TAILSCALE_PREBUILT TAILSCALE_VERSION \
   VANTAGE_REPO VANTAGE_REF VANTAGE_SRC JOBS ZWRT_MARKER ZWRT_OUT_SUBDIR
 
-# Same package set as CI ("Install ZWRT build dependencies"), with virtual package names
-# replaced by the real ones so the "already installed?" check is accurate.
+# Core OpenWrt/ZWRT build dependencies (installed with --no-install-recommends to avoid
+# pulling ~1.5 GB of TeXLive/Java via asciidoc/xmlto/antlr3).
 ZWRT_DEPS=(
-  ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential
-  bzip2 ccache clang cmake cpio curl device-tree-compiler fastjar flex gawk gettext
-  git libgnutls28-dev gperf haveged help2man intltool libbpf-dev libclang-dev libelf-dev libglib2.0-dev
-  libgmp-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev
-  libreadline-dev libssl-dev libtool libyaml-dev lld llvm lrzsz
-  ninja-build p7zip p7zip-full patch pkgconf python3 python3-pip python3-ply
-  python3-docutils python3-pyelftools qemu-utils re2c rsync scons squashfs-tools
-  subversion swig texinfo unzip vim wget xmlto xxd zlib1g-dev zstd file
+  autoconf automake autopoint binutils bison build-essential
+  bzip2 ccache cmake cpio curl device-tree-compiler flex gawk gettext
+  git gperf help2man intltool libelf-dev libglib2.0-dev libgmp-dev
+  libgnutls28-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev
+  libpython3-dev libreadline-dev libssl-dev libtool libyaml-dev
+  ninja-build p7zip-full patch pkgconf python3 python3-docutils
+  python3-ply python3-pyelftools re2c rsync squashfs-tools swig
+  texinfo unzip wget xxd zlib1g-dev zstd file
 )
+# Extra host deps only needed when compiling honk-core from Rust/BoringSSL/eBPF source.
+HONK_SRC_DEPS=(clang libbpf-dev libclang-dev lld llvm)
 
 zwrt_log() { printf '\n=== %s ===\n' "$*"; }
 zwrt_die() { printf '\n[ERROR] %s\n' "$*" >&2; exit 1; }
@@ -96,6 +107,9 @@ zwrt_install_deps() {
     return
   fi
   local pkgs=("${ZWRT_DEPS[@]}") missing=() avail=() p
+  if [ "${HONK_PREBUILT:-1}" = "0" ] || [ -n "${HONK_SRC_LOCAL:-}" ]; then
+    pkgs+=("${HONK_SRC_DEPS[@]}")
+  fi
   if [ "$(dpkg --print-architecture)" = "amd64" ]; then
     pkgs+=(gcc-multilib g++-multilib lib32gcc-s1 libc6-dev-i386)
   fi
@@ -113,7 +127,7 @@ zwrt_install_deps() {
     if apt-cache show "$p" >/dev/null 2>&1; then avail+=("$p"); else echo "[!] Package not available on this distro, skipping: $p"; fi
   done
   if [ "${#avail[@]}" -gt 0 ]; then
-    zwrt_as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y "${avail[@]}"
+    zwrt_as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${avail[@]}"
   fi
 }
 
@@ -176,6 +190,8 @@ zwrt_as_builder() {
     "HONK_PKGS_REPO=$HONK_PKGS_REPO" "HONK_PKGS_SRC=$HONK_PKGS_SRC"
     "HONK_REPO=$HONK_REPO" "HONK_SRC_LOCAL=$HONK_SRC_LOCAL"
     "HONK_GIT_TAG=$HONK_GIT_TAG" "HONK_VERSION=$HONK_VERSION"
+    "HONK_PREBUILT=$HONK_PREBUILT" "HONK_PREBUILT_VARIANT=$HONK_PREBUILT_VARIANT"
+    "TAILSCALE_PREBUILT=$TAILSCALE_PREBUILT" "TAILSCALE_VERSION=$TAILSCALE_VERSION"
     "VANTAGE_REPO=$VANTAGE_REPO" "VANTAGE_REF=$VANTAGE_REF" "VANTAGE_SRC=$VANTAGE_SRC"
     "ZWRT_BRANCH=$ZWRT_BRANCH" "ZWRT_MARKER=$ZWRT_MARKER" "ZWRT_OUT_SUBDIR=$ZWRT_OUT_SUBDIR"
   )
@@ -306,6 +322,14 @@ PYFS
   # as in the Honk edition), so Full/Lite never hit it, but the patch is harmless there.
   echo "[*] Adding mac80211 backports fixes for Linux >= 7.2 (strncpy removal)"
   install -m 0644 "$REPO_DIR"/patches/mac80211/*.patch package/kernel/mac80211/patches/build/
+
+  # OpenWrt's rules.mk sets CCACHE_NOCOMPRESS:=true, which causes uncompressed DWARF -g
+  # objects (KERNEL_DEBUG_INFO_BTF) to thrash the ccache size limit (~1k+ evictions/build).
+  # Let ccache 4.x use its default zstd compression (~3.5-4x smaller on disk).
+  if grep -q '^[[:space:]]*export CCACHE_NOCOMPRESS:=true' rules.mk; then
+    echo "[*] Enabling ccache zstd compression in rules.mk (removing CCACHE_NOCOMPRESS:=true)"
+    sed -i 's/^[[:space:]]*export CCACHE_NOCOMPRESS:=true/# export CCACHE_NOCOMPRESS:=true  # enabled zstd compression for BTF builds/' rules.mk
+  fi
 }
 
 # Merge one or more overlay directories of this repo into the rootfs overlay (files/).
@@ -331,10 +355,160 @@ zwrt_add_third_feed() {
   fi
 }
 
+# Clean any prior local Makefile edits in cached/reused feeds/* git checkouts before update.
+zwrt_reset_feeds_worktree() {
+  local d
+  for d in feeds/*; do
+    if [ -d "$d/.git" ]; then
+      git -C "$d" checkout -- . 2>/dev/null || true
+      git -C "$d" clean -fd 2>/dev/null || true
+    fi
+  done
+}
+
+# Strip unused sibling subpackages whose Makefile-wide DEPENDS drag massive unshipped stacks
+# into package/compile:
+#   - i2c-tools/Makefile defines python3-smbus -> pulls host+target python3, 7 python host
+#     build pkgs, bluez (Bluetooth!), dbus, glib2, libical, sqlite3, gdbm, libffi, etc.
+#   - smartmontools/Makefile defines smartd-mail -> pulls gnutls, nail, msmtp.
+# None of those packages are installed in the G7615AV5 firmware images.
+zwrt_trim_unused_feed_subpackages() {
+  echo "[*] Trimming unused feed subpackages (i2c-tools/python3-smbus, smartmontools/smartd-mail)"
+  python3 - <<'PYTRIM'
+import re
+from pathlib import Path
+
+# 1. feeds/packages/utils/i2c-tools/Makefile: drop python3-smbus binding
+p = Path("feeds/packages/utils/i2c-tools/Makefile")
+if p.is_file():
+    s = p.read_text(encoding="utf-8")
+    if "python3-smbus" in s:
+        s = re.sub(r"(?m)^PYTHON3_PKG_BUILD:=.*\n", "", s)
+        s = re.sub(r"(?m)^PKG_BUILD_DEPENDS:=python-setuptools/host\n", "", s)
+        s = re.sub(r"(?m)^include \.\./\.\./lang/python/python3-package\.mk\n", "", s)
+        s = re.sub(r"(?m)^PYTHON3_PKG_.*\n", "", s)
+        s = re.sub(r"(?ms)^define Package/python3-smbus\n.*?^endef\n*", "", s)
+        s = re.sub(r"(?ms)^define Package/python3-smbus/description\n.*?^endef\n*", "", s)
+        s = re.sub(r"(?ms)^define Build/Install\n\t\$\(call Py3Build/Install\)\nendef\n*", "", s)
+        s = re.sub(r"(?m)^\t\$\(call Py3Build/Compile\)\n", "", s)
+        s = re.sub(r"(?m)^\$\(eval \$\(call Py3Package,python3-smbus\)\)\n", "", s)
+        s = re.sub(r"(?m)^\$\(eval \$\(call BuildPackage,python3-smbus\)\)\n", "", s)
+        if "python3" in s or "Py3" in s:
+            raise SystemExit("Unexpected leftover python3 reference in feeds/packages/utils/i2c-tools/Makefile")
+        p.write_text(s, encoding="utf-8")
+        print("  [+] Trimmed python3-smbus from", p)
+
+# 2. feeds/packages/utils/smartmontools/Makefile: drop smartd-mail (nail/msmtp/gnutls)
+p = Path("feeds/packages/utils/smartmontools/Makefile")
+if p.is_file():
+    s = p.read_text(encoding="utf-8")
+    if "smartd-mail" in s:
+        s = re.sub(r"(?ms)^define Package/smartd-mail\n.*?^endef\n*", "", s)
+        s = re.sub(r"(?ms)^define Package/smartd-mail/description\n.*?^endef\n*", "", s)
+        s = re.sub(r"(?ms)^define Package/smartd-mail/install\n.*?^endef\n*", "", s)
+        s = re.sub(r"(?m)^\$\(eval \$\(call BuildPackage,smartd-mail\)\)\n", "", s)
+        if "smartd-mail" in s or "msmtp" in s or "+nail" in s:
+            raise SystemExit("Unexpected leftover smartd-mail reference in feeds/packages/utils/smartmontools/Makefile")
+        p.write_text(s, encoding="utf-8")
+        print("  [+] Trimmed smartd-mail from", p)
+PYTRIM
+}
+
+# Rewrite feeds/packages/net/tailscale/Makefile to package official prebuilt static arm64
+# Tailscale binaries from pkgs.tailscale.com instead of building Go (5-stage bootstrap) +
+# tailscale from source. Keeps upstream tailscale.init, tailscale.conf, DEPENDS, and PROVIDES.
+zwrt_patch_tailscale_prebuilt() {
+  local mk="feeds/packages/net/tailscale/Makefile"
+  [ -f "$mk" ] || zwrt_die "Missing $mk"
+  [ -f "feeds/packages/net/tailscale/files/tailscale.init" ] || zwrt_die "Missing tailscale.init"
+  [ -f "feeds/packages/net/tailscale/files/tailscale.conf" ] || zwrt_die "Missing tailscale.conf"
+
+  local ver rel sha url
+  ver="${TAILSCALE_VERSION:-$(sed -n 's/^PKG_VERSION:=//p' "$mk" | head -n 1)}"
+  rel="$(sed -n 's/^PKG_RELEASE:=//p' "$mk" | head -n 1)"
+  rel="${rel:-1}"
+  [ -n "$ver" ] || zwrt_die "Failed to determine Tailscale version from $mk"
+
+  url="https://pkgs.tailscale.com/stable/tailscale_${ver}_arm64.tgz"
+  echo "[*] Fetching SHA-256 for official prebuilt Tailscale v${ver} (arm64)"
+  sha="$(curl -fsSL --retry 3 "${url}.sha256" | awk '{print $1}' | tr -d '\r\n')"
+  if ! printf '%s' "$sha" | grep -Eq '^[0-9a-fA-F]{64}$'; then
+    zwrt_die "Invalid SHA-256 from ${url}.sha256: '$sha'"
+  fi
+  echo "[+] Prebuilt Tailscale v${ver} arm64 SHA-256: ${sha}"
+
+  cat > "$mk" <<EOF
+include \$(TOPDIR)/rules.mk
+
+PKG_NAME:=tailscale
+PKG_VERSION:=${ver}
+PKG_RELEASE:=${rel}
+
+PKG_SOURCE:=tailscale_\$(PKG_VERSION)_arm64.tgz
+PKG_SOURCE_URL:=https://pkgs.tailscale.com/stable
+PKG_HASH:=${sha}
+
+PKG_LICENSE:=BSD-3-Clause
+PKG_CPE_ID:=cpe:/a:tailscale:tailscale
+PKG_BUILD_DIR:=\$(BUILD_DIR)/tailscale-\$(PKG_VERSION)
+
+include \$(INCLUDE_DIR)/package.mk
+
+# sstrip corrupts Go ELF section headers; mirror golang-package.mk.
+ifneq (\$(CONFIG_USE_SSTRIP),)
+  STRIP:=\$(TARGET_CROSS)strip --strip-all
+endif
+
+define Package/tailscale
+  SECTION:=net
+  CATEGORY:=Network
+  SUBMENU:=VPN
+  TITLE:=Zero config VPN (official prebuilt arm64 static binaries)
+  URL:=https://tailscale.com
+  DEPENDS:=@aarch64 +ca-bundle +kmod-tun
+  PROVIDES:=tailscaled
+endef
+
+define Package/tailscale/description
+  It creates a secure network between your servers, computers,
+  and cloud instances. Even when separated by firewalls or subnets.
+endef
+
+define Package/tailscale/conffiles
+/etc/config/tailscale
+/etc/tailscale/
+endef
+
+define Build/Prepare
+	mkdir -p \$(PKG_BUILD_DIR)
+	tar -xzf \$(DL_DIR)/\$(PKG_SOURCE) --strip-components=1 -C \$(PKG_BUILD_DIR)
+endef
+
+define Build/Configure
+endef
+
+define Build/Compile
+	\$(TARGET_CROSS)readelf -h \$(PKG_BUILD_DIR)/tailscaled | grep -q 'AArch64'
+	\$(TARGET_CROSS)readelf -h \$(PKG_BUILD_DIR)/tailscale | grep -q 'AArch64'
+endef
+
+define Package/tailscale/install
+	\$(INSTALL_DIR) \$(1)/usr/sbin \$(1)/etc/init.d \$(1)/etc/config
+	\$(INSTALL_BIN) \$(PKG_BUILD_DIR)/tailscaled \$(1)/usr/sbin/tailscaled
+	\$(INSTALL_BIN) \$(PKG_BUILD_DIR)/tailscale \$(1)/usr/sbin/tailscale
+	\$(INSTALL_BIN) ./files/tailscale.init \$(1)/etc/init.d/tailscale
+	\$(INSTALL_DATA) ./files/tailscale.conf \$(1)/etc/config/tailscale
+endef
+
+\$(eval \$(call BuildPackage,tailscale))
+EOF
+  rm -rf "$BUILD_DIR"/bin/packages/*/*/tailscale*.apk "$BUILD_DIR"/build_dir/target-*/tailscale-*
+}
+
 # Install the pinned Rust stable + nightly eBPF toolchains and bpf-linker for honk.
 zwrt_ensure_honk_rust_toolchain() {
   local honk_src="$1"
-  local stable_channel ebpf_channel bpf_ver bpf_sha tmp_linker
+  local stable_channel ebpf_channel bpf_ver bpf_sha tmp_linker bpf_stamp
   export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
   export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
   case ":$PATH:" in
@@ -363,11 +537,15 @@ zwrt_ensure_honk_rust_toolchain() {
   fi
 
   echo "[*] Ensuring Rust $stable_channel (+ aarch64-unknown-linux-musl) and $ebpf_channel"
-  rustup toolchain install "$stable_channel" --profile minimal --component rustfmt,clippy
+  rustup toolchain install "$stable_channel" --profile minimal
   rustup target add aarch64-unknown-linux-musl --toolchain "$stable_channel"
   rustup toolchain install "$ebpf_channel" --profile minimal --component rust-src,llvm-tools
 
-  if command -v bpf-linker >/dev/null 2>&1 && bpf-linker --version 2>/dev/null | grep -Fq "$bpf_ver"; then
+  bpf_stamp="$CARGO_HOME/bin/.bpf-linker-version"
+  if command -v bpf-linker >/dev/null 2>&1 && {
+       [ "$(cat "$bpf_stamp" 2>/dev/null || true)" = "$bpf_ver" ] \
+       || bpf-linker --version 2>/dev/null | grep -Fq "$bpf_ver";
+     }; then
     echo "[+] bpf-linker $bpf_ver already installed"
   elif [ "$(uname -m)" = "x86_64" ]; then
     [ -n "$bpf_sha" ] || zwrt_die "Missing BPF_LINKER_SHA256 in $honk_src/.github/ci/pins.env"
@@ -377,10 +555,12 @@ zwrt_ensure_honk_rust_toolchain() {
       "https://github.com/aya-rs/bpf-linker/releases/download/v${bpf_ver}/bpf-linker-x86_64-unknown-linux-musl.tar.zst"
     echo "${bpf_sha}  ${tmp_linker}" | sha256sum -c -
     zstd -dc "$tmp_linker" | tar -xf - -C "$CARGO_HOME/bin"
+    printf '%s\n' "$bpf_ver" > "$bpf_stamp"
     rm -f "$tmp_linker"
   else
     echo "[*] Installing bpf-linker v$bpf_ver via cargo install (host $(uname -m))"
     cargo "+$stable_channel" install --locked bpf-linker --version "$bpf_ver"
+    printf '%s\n' "$bpf_ver" > "$bpf_stamp"
   fi
 
   rustup --version
@@ -397,9 +577,6 @@ zwrt_make_image() {
   echo "[*] Downloading sources & building (-j$JOBS)"
   make download -j"$JOBS"
   bash "$REPO_DIR/scripts/apply_bootweb_support.sh" --with-userland "$BUILD_DIR"
-  if compgen -G "staging_dir/toolchain-*/bin/*-gcc" >/dev/null; then
-    (set +o pipefail; yes "" | make target/linux/compile -j"$JOBS") || make target/linux/compile -j"$JOBS" < /dev/null
-  fi
   (set +o pipefail; yes "" | make -j"$JOBS") || make -j"$JOBS" < /dev/null
 }
 
