@@ -13,6 +13,21 @@ on:
         required: false
         default: '0.1.0_beta7'
         type: string
+      honk_prebuilt:
+        description: 'Use official prebuilt aarch64-musl honk-core binary (skip Rust compilation)'
+        required: false
+        default: true
+        type: boolean
+      tailscale_prebuilt:
+        description: 'Use official prebuilt arm64 static Tailscale binaries (skip Go compilation)'
+        required: false
+        default: true
+        type: boolean
+      tailscale_version:
+        description: 'Override prebuilt Tailscale version (empty = match feeds/packages)'
+        required: false
+        default: ''
+        type: string
       vantage_ref:
         description: 'anothaDev/luci-theme-vantage git ref'
         required: false
@@ -48,34 +63,48 @@ jobs:
         with:
           path: toolkit
 
-      - name: Free disk space on runner
+      - name: Free disk space on runner (if < 55 GiB free)
         run: |
-          df -h
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/boost
-          sudo docker image prune --all --force || true
-          df -h
+          df -h /
+          AVAIL_GB=$(df -BG --output=avail / | tail -n 1 | tr -dc '0-9')
+          echo "Available disk space on /: ${AVAIL_GB} GiB"
+          if [ "${AVAIL_GB:-0}" -lt 55 ]; then
+            sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/boost
+            AVAIL_GB=$(df -BG --output=avail / | tail -n 1 | tr -dc '0-9')
+            if [ "${AVAIL_GB:-0}" -lt 45 ]; then
+              sudo docker image prune --all --force || true
+            fi
+            df -h /
+          else
+            echo "Disk space sufficient (>= 55 GiB); skipping runner cleanup."
+          fi
 
       - name: Install ZWRT & honk build dependencies
+        env:
+          HONK_PREBUILT: ${{ inputs.honk_prebuilt == false && '0' || '1' }}
         run: |
           sudo apt-get update -y
           PKGS=(
-            ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential
-            bzip2 ccache clang cmake cpio curl device-tree-compiler fastjar flex gawk gettext
-            git libgnutls28-dev gperf haveged help2man intltool libbpf-dev libclang-dev libelf-dev
-            libglib2.0-dev libgmp-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev
-            libpython3-dev libreadline-dev libssl-dev libtool libyaml-dev lld llvm lrzsz
-            ninja-build p7zip p7zip-full patch pkgconf python3 python3-pip python3-ply
-            python3-docutils python3-pyelftools qemu-utils re2c rsync scons squashfs-tools
-            subversion swig texinfo unzip vim wget xmlto xxd zlib1g-dev zstd file
+            autoconf automake autopoint binutils bison build-essential
+            bzip2 ccache cmake cpio curl device-tree-compiler flex gawk gettext
+            git gperf help2man intltool libelf-dev libglib2.0-dev libgmp-dev
+            libgnutls28-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev
+            libpython3-dev libreadline-dev libssl-dev libtool libyaml-dev
+            ninja-build p7zip-full patch pkgconf python3 python3-docutils
+            python3-ply python3-pyelftools re2c rsync squashfs-tools swig
+            texinfo unzip wget xxd zlib1g-dev zstd file
             gcc-multilib g++-multilib lib32gcc-s1 libc6-dev-i386
           )
+          if [ "${HONK_PREBUILT}" = "0" ]; then
+            PKGS+=(clang libbpf-dev libclang-dev lld llvm)
+          fi
           AVAIL=()
           for p in "${PKGS[@]}"; do
             if apt-cache show "$p" >/dev/null 2>&1; then
               AVAIL+=("$p")
             fi
           done
-          sudo apt-get install -y "${AVAIL[@]}"
+          sudo apt-get install -y --no-install-recommends "${AVAIL[@]}"
 
       - name: Clone vhu231/ZWRT-Mod (next)
         run: |
@@ -87,13 +116,21 @@ jobs:
           echo "UPSTREAM_MSG=${COMMIT_MSG}" >> "$GITHUB_ENV"
           echo "Cloned vhu231/ZWRT-Mod@next (${SHORT_SHA}): ${COMMIT_MSG}"
 
+      - name: Restore feeds/ git checkouts
+        id: cache-feeds
+        uses: actions/cache/restore@v4
+        with:
+          path: zwrt/feeds
+          key: zwrt-honk-feeds-v1-${{ hashFiles('zwrt/feeds.conf.default') }}
+
       - name: Restore dl/ source downloads
         id: cache-dl
         uses: actions/cache/restore@v4
         with:
           path: zwrt/dl
-          key: zwrt-dl-g7615av5-${{ hashFiles('zwrt/feeds.conf.default') }}
+          key: zwrt-dl-g7615av5-v2-${{ hashFiles('zwrt/feeds.conf.default') }}-${{ inputs.honk_git_tag }}-${{ inputs.tailscale_version || 'feed' }}
           restore-keys: |
+            zwrt-dl-g7615av5-v2-${{ hashFiles('zwrt/feeds.conf.default') }}-
             zwrt-dl-g7615av5-
 
       - name: Restore ccache compiler cache
@@ -101,8 +138,10 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: zwrt/.ccache
-          key: zwrt-honk-ccache-g7615av5-${{ env.UPSTREAM_SHA }}
+          key: zwrt-honk-ccache-v2-g7615av5-${{ env.UPSTREAM_SHA }}-${{ github.run_id }}
           restore-keys: |
+            zwrt-honk-ccache-v2-g7615av5-${{ env.UPSTREAM_SHA }}-
+            zwrt-honk-ccache-v2-g7615av5-
             zwrt-honk-ccache-g7615av5-
 
       - name: Restore host tools & cross-toolchain
@@ -111,25 +150,28 @@ jobs:
         with:
           path: |
             zwrt/staging_dir/host
-            zwrt/staging_dir/hostpkg
             zwrt/staging_dir/toolchain-*
           key: zwrt-honk-toolchain-g7615av5-${{ hashFiles('zwrt/tools/**', 'zwrt/toolchain/**', 'zwrt/include/toolchain-build.mk') }}
 
-      - name: Restore Cargo crate cache
+      - name: Restore Rust & Cargo cache
         id: cache-cargo
+        if: ${{ inputs.honk_prebuilt == false }}
         uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: zwrt-honk-cargo-${{ inputs.honk_git_tag }}
+            ~/.cargo/bin
+            ~/.rustup
+          key: zwrt-honk-rust-v2-${{ inputs.honk_git_tag }}
           restore-keys: |
+            zwrt-honk-rust-v2-
             zwrt-honk-cargo-
 
       - name: Configure ccache & refresh toolchain stamps
         run: |
           mkdir -p zwrt/.ccache
-          CCACHE_DIR="$PWD/zwrt/.ccache" ccache -M 2G
+          CCACHE_DIR="$PWD/zwrt/.ccache" ccache -M 4G
           CCACHE_DIR="$PWD/zwrt/.ccache" ccache -z
           if [ "${{ steps.cache-toolchain.outputs.cache-hit }}" = "true" ]; then
             echo "Toolchain cache hit! Refreshing stamp timestamps..."
@@ -140,14 +182,30 @@ jobs:
         env:
           HONK_GIT_TAG: ${{ inputs.honk_git_tag }}
           HONK_VERSION: ${{ inputs.honk_version }}
+          HONK_PREBUILT: ${{ inputs.honk_prebuilt == false && '0' || '1' }}
+          TAILSCALE_PREBUILT: ${{ inputs.tailscale_prebuilt == false && '0' || '1' }}
+          TAILSCALE_VERSION: ${{ inputs.tailscale_version }}
           VANTAGE_REF: ${{ inputs.vantage_ref }}
+          CCACHE_MATCHED_KEY: ${{ steps.cache-ccache.outputs.cache-matched-key }}
         run: |
           cd zwrt
           export BUILD_DIR="$PWD"
           export CARGO_HOME="$HOME/.cargo"
           export RUSTUP_HOME="$HOME/.rustup"
+          record_ccache_save() {
+            local stats misses
+            stats="$(CCACHE_DIR="$PWD/.ccache" ccache -s 2>/dev/null || true)"
+            printf '%s\n' "$stats"
+            misses="$(printf '%s\n' "$stats" | awk '/Misses:/ { print $2; exit }')"
+            if [[ "${CCACHE_MATCHED_KEY}" != zwrt-honk-ccache-v2-* ]] || [ "${misses:-0}" -ge 200 ]; then
+              echo "CCACHE_NEEDS_SAVE=true" >> "$GITHUB_ENV"
+            else
+              echo "CCACHE_NEEDS_SAVE=false" >> "$GITHUB_ENV"
+            fi
+          }
           # Source script to define build_honk without invoking zwrt_main
           if ! ( . ../toolkit/scripts/wsl_build_g7615av5_honk.sh; build_honk ); then
+            record_ccache_save
             echo "::group::Failed package build logs (tail)"
             if [ -d logs ]; then
               find logs -type f -name '*.txt' -print0 | while IFS= read -r -d '' f; do
@@ -167,7 +225,7 @@ jobs:
             echo "::endgroup::"
             exit 1
           fi
-          CCACHE_DIR="$PWD/.ccache" ccache -s || true
+          record_ccache_save
 
           mkdir -p ../release_assets
           cp -v bin/targets/zte/zx279133/*g7615av5*squashfs-sysupgrade.bin ../release_assets/zwrt-g7615av5-honk-squashfs-sysupgrade.bin
@@ -294,10 +352,27 @@ jobs:
             echo "### ZWRT G7615AV5 Honk Hardened Build Summary"
             echo ""
             echo "- Upstream: \`vhu231/ZWRT-Mod@next\` (\`${UPSTREAM_SHA}\`: ${UPSTREAM_MSG})"
-            echo "- honk: \`${{ inputs.honk_git_tag }}\` (\`${{ inputs.honk_version }}\`), Vantage: \`${{ inputs.vantage_ref }}\`"
+            echo "- honk: \`${{ inputs.honk_git_tag }}\` (\`${{ inputs.honk_version }}\`, prebuilt=\`${{ inputs.honk_prebuilt == false && 'false' || 'true' }}\`), tailscale prebuilt=\`${{ inputs.tailscale_prebuilt == false && 'false' || 'true' }}\`, Vantage: \`${{ inputs.vantage_ref }}\`"
             echo "- Kernel \`.BTF\` section: verified (\`CONFIG_DEBUG_INFO_BTF=y\`)"
             echo "- Sysupgrade image size: \`${SYSUPGRADE_SIZE}\` bytes (${PKG_COUNT} packages)"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean patched feed worktrees before caching
+        if: ${{ always() && steps.cache-feeds.outputs.cache-hit != 'true' }}
+        run: |
+          for d in zwrt/feeds/*; do
+            if [ -d "$d/.git" ]; then
+              git -C "$d" checkout -- . 2>/dev/null || true
+              git -C "$d" clean -fd 2>/dev/null || true
+            fi
+          done
+
+      - name: Save feeds/ git checkouts
+        if: ${{ always() && steps.cache-feeds.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: zwrt/feeds
+          key: ${{ steps.cache-feeds.outputs.cache-primary-key }}
 
       - name: Save dl/ source downloads
         if: ${{ always() && steps.cache-dl.outputs.cache-hit != 'true' }}
@@ -307,7 +382,7 @@ jobs:
           key: ${{ steps.cache-dl.outputs.cache-primary-key }}
 
       - name: Save ccache compiler cache
-        if: ${{ always() && steps.cache-ccache.outputs.cache-hit != 'true' }}
+        if: ${{ always() && env.CCACHE_NEEDS_SAVE == 'true' }}
         uses: actions/cache/save@v4
         with:
           path: zwrt/.ccache
@@ -319,17 +394,18 @@ jobs:
         with:
           path: |
             zwrt/staging_dir/host
-            zwrt/staging_dir/hostpkg
             zwrt/staging_dir/toolchain-*
           key: ${{ steps.cache-toolchain.outputs.cache-primary-key }}
 
-      - name: Save Cargo crate cache
-        if: ${{ always() && steps.cache-cargo.outputs.cache-hit != 'true' }}
+      - name: Save Rust & Cargo cache
+        if: ${{ always() && inputs.honk_prebuilt == false && steps.cache-cargo.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
+            ~/.cargo/bin
+            ~/.rustup
           key: ${{ steps.cache-cargo.outputs.cache-primary-key }}
 
       - name: Generate SHA256SUMS.txt
