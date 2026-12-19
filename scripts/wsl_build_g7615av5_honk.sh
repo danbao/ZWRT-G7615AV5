@@ -147,8 +147,10 @@ CONFIG_PACKAGE_luci-app-ttyd=y
 CONFIG_PACKAGE_luci-i18n-ttyd-zh-cn=y
 CONFIG_PACKAGE_luci-app-usteer=y
 CONFIG_PACKAGE_luci-i18n-usteer-zh-cn=y
-CONFIG_PACKAGE_luci-app-cpufreq=y
-CONFIG_PACKAGE_luci-i18n-cpufreq-zh-cn=y
+# Disabled on ZX279133: manual CPU frequency overrides can trigger bootloops (see #8)
+# CONFIG_PACKAGE_cpufreq is not set
+# CONFIG_PACKAGE_luci-app-cpufreq is not set
+# CONFIG_PACKAGE_luci-i18n-cpufreq-zh-cn is not set
 
 # Memory, BBR & diagnostics
 CONFIG_PACKAGE_zram-swap=y

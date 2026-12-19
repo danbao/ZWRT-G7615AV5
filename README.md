@@ -24,9 +24,11 @@
 
 | 版本 | 适用场景 | 压缩参数 | 核心特性与内置软件 |
 | :--- | :--- | :--- | :--- |
-| **高大全版 (`Full`)** | 主光猫 / 一步到位日常主力（无 iStore） | SquashFS XZ (`1 MiB`) | ZFP V4.0 全栈硬件加速 + MT7916 Wi-Fi 6 & WOE + Combo PON + FTTR (`zte-fttrd`) + EasyMesh (`zte-meshd`) + `Design` / `Argon` / `WinBox` 多主题 + `zte-boot` + IPTV / Prism / FlowProxy / FWUpdate / Diskman / Samba4 / CIFS / VSFTPD / FileTransfer / TTYD / DDNS / UPnP / WOL / usteer / CPU 调频 / OpenVPN Server（`kmod-npu-tun`）/ NPU 审计 / Lumen / USB 自动挂载与共享 / ZRAM `lzo-rle` |
+| **高大全版 (`Full`)** | 主光猫 / 一步到位日常主力（无 iStore） | SquashFS XZ (`1 MiB`) | ZFP V4.0 全栈硬件加速 + MT7916 Wi-Fi 6 & WOE + Combo PON + FTTR (`zte-fttrd`) + EasyMesh (`zte-meshd`) + `Design` / `Argon` / `WinBox` 多主题 + `zte-boot` + IPTV / Prism / FlowProxy / FWUpdate / Diskman / Samba4 / CIFS / VSFTPD / FileTransfer / TTYD / DDNS / UPnP / WOL / usteer / OpenVPN Server（`kmod-npu-tun`）/ NPU 审计 / Lumen / USB 自动挂载与共享 / ZRAM `lzo-rle` |
 | **Honk 精简加固版** *(自编译 / CI 配方)* | 主光猫 / 精简低攻击面 + `honk` | SquashFS XZ (`1 MiB`) | 基于 Full 移除 Samba4 / vsftpd / CIFS / UPnP / OpenVPN / Prism / FlowProxy / Lumen / WinBox 等服务；开启内核内建 BTF，内置 `honk`（+ `doona` UI）、`Tailscale`、`Vantage` 主题与仪表盘（+ `Argon`），保留 IPTV / Diskman（关 Btrfs）/ `vlmcsd` / BBR / HTTPS LuCI / 运维 CLI；详见 [源码编译与部署说明](docs/fttr-and-building.md) |
-| **Lite 版 (`Lite`)** | FTTR 从光猫（或极简 AP/节点） | SquashFS XZ (`1 MiB`) | 硬件加速、Wi-Fi 6、PON、`zte-fttrd`、`zte-meshd`、LuCI、`TTYD`、`usteer`、`iperf3`/`htop`/`curl`、ZRAM；首次开机默认开启从光猫自动加入主光猫与 Mesh（`backhaul_mode=wired`） |
+| **Lite 版 (`Lite`)** | FTTR 从光猫（或极简 AP/节点） | SquashFS XZ (`1 MiB`) | 硬件加速、Wi-Fi 6、PON、`zte-fttrd`、`zte-meshd`、LuCI、`TTYD`、`usteer`、`iperf3`/`htop`/`curl`、ZRAM；首次开机默认作为 Mesh 子节点（agent），插光纤或网线自动入网（`backhaul_mode=wired`，默认严格 1:N 星型 `fttr_cascade=0`） |
+
+> Full 首次开机默认打开 FTTR 口的 mini-OLT（主光猫），并默认作为 Mesh 主路由（controller）；Lite 默认作为 Mesh 子节点（agent）。Full / Lite 均已移除 `cpufreq` / `luci-app-cpufreq`（ZX279133 手动调频可能导致重启循环，见 [#8](https://github.com/vhu231/ZWRT-G7615AV5/issues/8)）。旧版 Lite（`v2026.12.19-0f16238734` 及更早）升级到新版必须**不保留配置**，详见 [FTTR 主从组网](docs/fttr-and-building.md)。
 
 ### 默认刷机架构（ZTE-BootWeb 不死引导）
 - **原厂主系统只读保留**：`mtd0 ~ mtd7`（含 `u-boot`、校准参数与 48 MiB 原厂 `kernel1`）分毫不改，随时可单次切回或彻底还原。
