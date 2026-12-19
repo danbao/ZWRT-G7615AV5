@@ -300,6 +300,12 @@ s = s.replace("FILES:=$(if $(K618),,$(LINUX_DIR)/fs/netfs/netfs.ko)", "FILES:=$(
 s = s.replace("AUTOLOAD:=$(if $(K618),,$(call AutoLoad,28,netfs))", "AUTOLOAD:=$(call AutoLoad,28,netfs)")
 p.write_text(s)
 PYFS
+
+  # Linux 7.2 removed strncpy(); backports' mac80211 tracepoints still call it. They are
+  # only compiled when kernel tracing is on (KERNEL_DEBUG_INFO_BTF -> KERNEL_BPF_EVENTS,
+  # as in the Honk edition), so Full/Lite never hit it, but the patch is harmless there.
+  echo "[*] Adding mac80211 backports fixes for Linux >= 7.2 (strncpy removal)"
+  install -m 0644 "$REPO_DIR"/patches/mac80211/*.patch package/kernel/mac80211/patches/build/
 }
 
 # Merge one or more overlay directories of this repo into the rootfs overlay (files/).
