@@ -147,12 +147,40 @@ jobs:
           export CARGO_HOME="$HOME/.cargo"
           export RUSTUP_HOME="$HOME/.rustup"
           # Source script to define build_honk without invoking zwrt_main
-          ( . ../toolkit/scripts/wsl_build_g7615av5_honk.sh; build_honk )
+          if ! ( . ../toolkit/scripts/wsl_build_g7615av5_honk.sh; build_honk ); then
+            echo "::group::Failed package build logs (tail)"
+            if [ -d logs ]; then
+              find logs -type f -name '*.txt' -print0 | while IFS= read -r -d '' f; do
+                if grep -qE '(error:|Error |FAILED|fatal error|pahole|BTF)' "$f" 2>/dev/null; then
+                  echo "===== $f (last 120 lines) ====="
+                  tail -n 120 "$f"
+                fi
+              done
+            fi
+            if [ -f logs/package/kernel/mac80211/compile.txt ]; then
+              echo "===== logs/package/kernel/mac80211/compile.txt (last 150 lines) ====="
+              tail -n 150 logs/package/kernel/mac80211/compile.txt
+            fi
+            echo "::endgroup::"
+            echo "::group::Re-running make -j1 V=s for exact failing error"
+            make -j1 V=s < /dev/null || true
+            echo "::endgroup::"
+            exit 1
+          fi
           CCACHE_DIR="$PWD/.ccache" ccache -s || true
 
           mkdir -p ../release_assets
           cp -v bin/targets/zte/zx279133/*g7615av5*squashfs-sysupgrade.bin ../release_assets/zwrt-g7615av5-honk-squashfs-sysupgrade.bin
           cp -v bin/targets/zte/zx279133/*g7615av5*.manifest ../release_assets/zwrt-g7615av5-honk.manifest
+
+      - name: Upload failed build logs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: zwrt-g7615av5-honk-logs-${{ env.UPSTREAM_SHA }}
+          path: zwrt/logs/**
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Verify BTF kernel, slot limits & package manifest
         run: |
@@ -242,7 +270,6 @@ jobs:
             luci-app-openvpn-server
             openvpn-openssl
             luci-app-filetransfer
-            luci-lib-ipkg
             luci-theme-winbox
             luci-app-zte-audit
             zte-audit

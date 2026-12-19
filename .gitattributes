@@ -12,3 +12,4 @@ files-lite/** text eol=lf
 *.nft text eol=lf
 *.manifest text eol=lf
 sha256sums text eol=lf
+*.patch text eol=lf
