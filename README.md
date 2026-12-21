@@ -125,8 +125,8 @@ zte-boot bootweb && reboot
 > ⚠️ **按键进恢复台目前不可用**：本仓库已发布的 `tools/bootweb-g7615av5.uImage` 里，按键检测入口是一个直接返回"未按下"的空函数，所以按住 `WiFi`、`LED` 或 `Reset` 键插电都**进不了** BootWeb（旧版 README 写的按键方法不成立）。修好按键入口的版本还没有上机验证，验证后会随新版发布并更新这里。在此之前，ZWRT 起不来时只能用 TTL 串口处理（见[第六节](#六常见问题与进阶用法)）。
 
 ### 2. 切回原厂主系统 / 彻底还原原厂
-- **临时引导回原厂主系统（保留 ZWRT 与 BootWeb）**：
-  - 在 BootWeb 网页点击 **「引导进入原厂系统（保留 BootWeb）」**，或在 ZWRT SSH 执行 `zte-boot oem && reboot`，设备将单次引导原厂主系统 `kernel1`（再次重启即回到 ZWRT）。
+- **临时引导回原厂主系统：目前不要用**：
+  - ZWRT 已经装进统一 `ubi` 之后，**不要执行 `zte-boot oem`，也不要点 BootWeb 网页里的「引导进入原厂系统（保留 BootWeb）」**。原厂 V3.0.6P3N3 的启动脚本会把最后 49 MiB（原厂 `plugin_data`）重新格式化，而这一段现在属于 ZWRT 的 `ubi`，之后 ZWRT 很可能无法启动。这一点是从原厂启动脚本里看出来的，没有实机验证；其他原厂版本没有查过。要回原厂，请按下面的步骤先还原分区。
 - **彻底恢复原厂分区并卸载 BootWeb**：
   1. `mtd0 ~ mtd7`（含引导、校准及原厂主系统 `kernel1`）从未被改动，无需还原；
   2. 若曾执行过「重建 UBI」，在 BootWeb 网页展开 **「展开原厂分区还原列表」**，依次选齐 `backups\` 目录下的 `mtd8_kernel2.bin`、`mtd9_osgi1.bin`、`mtd10_osgi2.bin`、`mtd11_plugin_data.bin`，点击 **「上传并还原」** 自动写回并逐页校验；
