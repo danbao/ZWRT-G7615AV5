@@ -382,8 +382,13 @@ def diagnose_bootweb_timeout(host: str, bind_ip: str = "", wait: float = 120.0):
             print("\n[结论] BootWeb 没接管，原厂已启动。")
             print(f"       http://{host}/ 返回的是原厂登录页：U-Boot 执行 BootWeb 失败后回落到了原厂系统（情况 B）。")
             print("       原厂系统完好（kernel1 只读保留），断电重启也会回到原厂。")
-            print("       请不要反复重试 [1]/[2]。请把本窗口输出（先打码序列号、MAC、Telnet 账号）")
-            print("       和上面打印的 BOOT 版本反馈到 issue，或改用推荐的模式 [3]。")
+            print("       请不要反复重试 [1]/[2]。请先把本窗口输出（先打码序列号、MAC、Telnet 账号）")
+            print("       和上面打印的 BOOT 版本反馈到 issue。")
+            print("       注意：这台机器现在装着 BootWeb，「已装 BootWeb 的机器再走模式 [3]」还没有实测过。")
+            return cls
+        if cls == "bootweb":
+            print(f"\n[结论] http://{host}/ 返回的是 BootWeb 页面，但 /api/info 接口没有正常应答（情况 A 的变体）。")
+            print("       BootWeb 已经接管；请用浏览器打开该地址看看能否操作，并把结果反馈到 issue。")
             return cls
         if cls == "zwrt":
             print(f"\n[结论] http://{host}/ 是 ZWRT/OpenWrt 页面，设备已启动到 ZWRT，不是 BootWeb。")
@@ -452,7 +457,7 @@ def find_new_backup_dir(out_root: Path, since: float) -> Path | None:
     return max(found)[1] if found else None
 
 
-def confirm_boot_version(backup_dir: Path | None, allow_unverified: bool = False) -> None:
+def confirm_boot_version(backup_dir: Path | None, allow_unverified: bool = False, legacy: bool = False) -> None:
     """Print the BOOT version from the mtd1 backup; ask for a typed 'yes' when it
     is not in VERIFIED_BOOT_VERSIONS or cannot be read. EOF aborts."""
     version = build = None
@@ -466,7 +471,10 @@ def confirm_boot_version(backup_dir: Path | None, allow_unverified: bool = False
         return
     print(f"[!] 这个 BOOT 版本还没验证过（已验证: {', '.join(sorted(VERIFIED_BOOT_VERSIONS))}）。")
     print("    刷机会把 U-Boot 启动命令改成 'mtd read spi-nand0 ...'，只在已验证的 BOOT 上实测过。")
-    print("    如果这个 BOOT 不支持，按启动命令的设计会回落到原厂系统、刷机不成功（这一点也未实测）。")
+    if legacy:
+        print("    模式 [3] 会同时改写 mtdparts；如果这个 BOOT 不支持该命令，结果未知，可能需要 TTL 才能救回。")
+    else:
+        print("    BootWeb 启动链最后会执行 bootcmd_orig；如果这个 BOOT 不支持该命令，按设计会回落到原厂系统（未实测）。")
     if allow_unverified:
         print("[!] 已指定 --allow-unverified-boot，继续。")
         return
@@ -476,7 +484,7 @@ def confirm_boot_version(backup_dir: Path | None, allow_unverified: bool = False
     except EOFError:
         ans = ""
     if ans != "yes":
-        raise UserAbort("BOOT 版本未验证，已取消（未改动设备）。")
+        raise UserAbort("BOOT 版本未验证，已取消（尚未写入闪存）。")
 
 
 def backup_via_bootweb_http(host: str, info: dict, out_root: Path, bind_ip: str = "") -> Path:
@@ -685,7 +693,7 @@ def run_legacy_initramfs_flow(
         uboot_backup = backup_dir / "mtd1_u-boot.bin"
         if not uboot_backup.is_file():
             raise FileNotFoundError(f"Missing {uboot_backup}; refusing to flash without verified u-boot backup!")
-        confirm_boot_version(backup_dir, allow_unverified=args.allow_unverified_boot)
+        confirm_boot_version(backup_dir, allow_unverified=args.allow_unverified_boot, legacy=True)
 
         orig_env = uboot_backup.read_bytes()[ENV_OFFSET : ENV_OFFSET + ENV_SIZE]
         work_dir = backup_dir / "flash_staging"
