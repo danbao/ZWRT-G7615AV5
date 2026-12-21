@@ -1,6 +1,6 @@
 # ZWRT-G7615AV5 — ZTE ZXHN G7615AV5 免拆一键备份、ZTE-BootWeb 恢复台与 ZWRT 刷机工具包
 
-基于 [fxfall/ZWRT](https://github.com/fxfall/ZWRT)（ImmortalWrt `25.12-SNAPSHOT` + **Linux 7.3.9** + **ZFP V4.0 全栈硬件加速**），面向 **中国移动 ZTE ZXHN G7615AV5（FTTR 主网关，vid=104，256 MiB SPI-NAND）** 打造的**免拆机纯 Telnet 自动化全分区备份 + `ZTE-BootWeb` 网页版 U-Boot 恢复台安全刷机套件**，统一内置 **高大全版（Full，无 iStore）** 预编译固件与全套免拆工具。
+基于 [fxfall/ZWRT](https://github.com/fxfall/ZWRT)（ImmortalWrt `25.12-SNAPSHOT` + **Linux 7.3.9** + **ZFP V4.0 全栈硬件加速**），面向 **中国移动 ZTE ZXHN G7615AV5（FTTR 主网关，vid=104，256 MiB SPI-NAND）** 打造的**免拆机纯 Telnet 自动化全分区备份与刷机套件**（另附实验性的 `ZTE-BootWeb` 网页版 U-Boot 恢复台），统一内置 **高大全版（Full，无 iStore）** 预编译固件与全套免拆工具。
 
 > 📦 **固件更新位置**：今后的新固件在 **[ZWRT-Mod 的 Releases](https://github.com/vhu231/ZWRT-Mod/releases)** 发布，并同步到本仓库的 [Releases](https://github.com/vhu231/ZWRT-G7615AV5/releases) 和 [`firmware/`](firmware) 目录。ZWRT-Mod 里还没有 G7615AV5 的固件时，请继续使用本仓库的最新版本。
 
@@ -8,7 +8,7 @@
 
 ---
 
-## 一、预编译固件与 ZTE-BootWeb 分区架构（见 [Releases](https://github.com/vhu231/ZWRT-G7615AV5/releases)）
+## 一、预编译固件与分区布局（见 [Releases](https://github.com/vhu231/ZWRT-G7615AV5/releases)）
 
 ### 1. 固件规格
 
@@ -19,10 +19,24 @@
 
 两个版本的区别在首次开机的默认设置：**Full 默认打开 FTTR 口的 mini-OLT（主光猫），并默认作为 Mesh 主路由（controller）**，**Lite 默认作为 Mesh 子节点（agent），插光纤或网线自动入网**。用法见[第四节](#四fttr-主从组网)。
 
-### 2. 默认推荐：ZTE-BootWeb 免拆不死引导架构（零变砖风险）
+### 2. 默认推荐：传统直刷布局（模式 `[3]`）
 
-相比覆盖原厂 `kernel1` 的传统直刷方案，本工具包默认采用 **ZTE-BootWeb 网页版 U-Boot 恢复台架构**：
-- **原厂引导与主系统 100% 完好保留**：`mtd0 ~ mtd7`（含 `bootrom`、`u-boot`、校准参数 `parameter tags` / `wlan`、`usercfg` 以及 **48 MiB 原厂主系统 `kernel1 @ 0x01700000`**）全程只读保护、分毫不改；
+刷机脚本菜单直接按回车即为模式 `[3]`：
+- 先做全分区备份（`mtd1`~`mtd11`，CRC32 + SHA-256 校验），备份目录请妥善保存，这是日后回原厂的唯一依据；
+- 把 `initramfs.itb` 写进原厂当前**没在用**的那个 kernel 槽，改写 U-Boot 启动参数后进入 ZWRT 内存系统，再 `ubiformat` + `sysupgrade -n` 刷入正式固件；
+- 最终布局：`kernel @ 0x01700000`（16 MiB）+ `ubi @ 0x02700000`（217 MiB）。`u-boot`、校准参数（`parameter tags` / `wlan`）、`usercfg`、`middle` 不动；**原厂 `kernel1/2`、`osgi1/2`、`plugin_data` 会被覆盖**，原厂系统不再保留；
+- 之后在 LuCI / SSH 在线 `sysupgrade` 即可升级，台架上的 G7615AV5 一直用这个布局；
+- 想回原厂：要用 TTL 串口进 U-Boot，从备份写回被覆盖的分区并恢复原厂启动参数（[第六节](#六常见问题与进阶用法)只列了恢复启动参数的命令）。
+
+### 3. 实验性：ZTE-BootWeb 网页恢复台布局（模式 `[1]` / `[2]`）
+
+> ⚠️ **BootWeb 目前按实验性功能提供，不再默认推荐**：
+> - 已发布的 BootWeb 按键入口是空函数，按键进不了恢复台（见[第三节](#三zte-bootweb-日常救砖双系统切回原厂与卸载还原实验性)）；
+> - 我们的台架没有在 BootWeb 布局下做过完整验收，"已装过 BootWeb 再走模式 `[3]`"、传统布局改成 BootWeb 也都没有验证过；
+> - 修好按键入口的 BootWeb 经过上机验证后，会再评估是否恢复推荐。
+
+BootWeb 布局的设计如下：
+- **原厂引导与主系统保留**：`mtd0 ~ mtd7`（含 `bootrom`、`u-boot`、校准参数 `parameter tags` / `wlan`、`usercfg` 以及 **48 MiB 原厂主系统 `kernel1 @ 0x01700000`**）不改写；
 - **空闲分区驻留恢复台**：`bootweb-g7615av5.uImage`（62 KiB）与 `ZXBW` 状态块仅写入原厂闲置全空分区 `mtd6 (middle @ 0x01100000, 6 MiB)`；
 - **185 MiB 统一动态 UBI（`0x04700000..0x10000000`）**：将 `kernel2 + osgi1 + osgi2 + plugin_data` 合并为统一 UBI（内含 `ubi0:kernel` + `ubi0:rootfs` + `ubi0:rootfs_data`，剩余 `/overlay` 约 **140+ MiB**），直接兼容本仓库 `*-squashfs-sysupgrade.bin` 的 BootWeb 网页刷入与后续 LuCI / SSH 在线 `sysupgrade`；
 - **在线升级的版本要求**：BootWeb 布局（统一 UBI）下用 LuCI / SSH `sysupgrade` 在线升级，需要本仓库 `v2026.12.17-ba90ad2c4f` 及以后的固件。更早的固件、上游 `fxfall/ZWRT` 自行编译的固件，或直接用 `ZWRT-Mod` 源码编译（没有运行本仓库 `scripts/apply_bootweb_support.sh`）的固件，不认这种布局，会报 `unsupported ZTE board layout`。这时请回到 BootWeb 网页刷入，**不要用 `sysupgrade -F` 强刷**；
@@ -35,10 +49,11 @@
 ### 第 1 步：下载本仓库（开箱即用，已内置全部固件与工具）
 直接克隆或下载本仓库 ZIP 到本地目录（例如 `C:\ZWRT-G7615AV5`），确保本机已安装 **Python 3** 和 Windows 自带 **OpenSSH (`ssh`)** 即可——**仓库内已直接打包好全部预编译固件与工具**：
 - `tools\zteOnu.exe`（支持 2024–2026 `webFac` V3 协议自动开启原厂临时 Telnet，已开 `root / Zte521` 的机器自动直连）
-- `tools\bootweb-g7615av5.uImage` / `tools\zx_bootweb_ctl` / `tools\zx_recv.b64`（G7615AV5 专属 ZTE-BootWeb 网页恢复台与免防火墙出站传输组件）
-- `tools\ZTE-BootWeb刷机工具.exe`（独立 Windows 图形界面版 BootWeb 刷入工具，供已开 Telnet 后偏好 GUI 手动刷机的用户选用）
+- `tools\zx_recv.b64`（免防火墙出站传输组件）
+- `tools\bootweb-g7615av5.uImage` / `tools\zx_bootweb_ctl`（实验性 ZTE-BootWeb 网页恢复台）
+- `tools\ZTE-BootWeb刷机工具.exe`（独立 Windows 图形界面版 BootWeb 刷入工具，实验性）
 - `firmware\zwrt-zte-zx279133-zte_g7615av5-squashfs-sysupgrade.bin`（高大全版正式固件，无 iStore）
-- `firmware\zwrt-zte-zx279133-zte_g7615av5-initramfs.itb` + `tools\mtd_flash_aarch64`（传统两阶段兼容模式备用）
+- `firmware\zwrt-zte-zx279133-zte_g7615av5-initramfs.itb` + `tools\mtd_flash_aarch64`（默认模式 `[3]` 传统两阶段直刷使用）
 
 ### 第 2 步：电脑网卡前置设置（**必做前提**，批量刷多台只需设置一次）
 以**管理员身份**打开 PowerShell，将直连光猫的网卡（示例为 `以太网 2`，请替换为你的实际网卡名）修改物理 MAC 为 `000729553557`，并**设置静态 IP `192.168.1.100 / 255.255.255.0`**：
@@ -56,22 +71,30 @@ netsh interface ip set address "以太网 2" static 192.168.1.100 255.255.255.0 
 # netsh interface ip set address "以太网 2" static 192.168.1.100 255.255.255.0
 ```
 
-> **为什么要先设静态 IP？** `BootWeb` 网页恢复台（`http://192.168.1.1/`）运行于 U-Boot 阶段，不提供 DHCP 服务；提前设好 `192.168.1.100/24` 可保证原厂系统 → BootWeb 恢复台 → ZWRT 正式系统三阶段无缝直连。
+> **为什么要先设静态 IP？** 刷机过程中光猫会在原厂系统、ZWRT 内存系统（或 BootWeb 恢复台）和 ZWRT 正式系统之间切换，中间阶段不提供 DHCP；提前设好 `192.168.1.100/24` 可保证全程直连。
 
-### 第 3 步：连接光猫并一键刷机（支持全自动或网页手动两种方式）
+### 第 3 步：连接光猫并一键刷机
 1. **拔掉光猫光纤**，接通电源，网线直连电脑与光猫 **千兆 LAN2 / LAN3 / LAN4 口**。
-   > ⚠️ **网口提示**：BootWeb 恢复台与内存引导阶段**请勿插 2.5G 口（`lan1`）**，刷机全程请插光猫的 **LAN2 / LAN3 / LAN4 千兆口**。
+   > ⚠️ **网口提示**：内存引导与 BootWeb 恢复台阶段**请勿插 2.5G 口（`lan1`）**，刷机全程请插光猫的 **LAN2 / LAN3 / LAN4 千兆口**。
 2. 等待光猫启动完成，任选以下方式运行：
 
-#### 方式 A（推荐）：一键全自动「备份 + BootWeb + 高大全固件 + 自动验收」
-直接双击运行 **`一键刷机_G7615AV5.bat`**，直接按回车选择默认模式 **`[1]`**，脚本将全自动完成（全程无需人工干预，**期间切勿断电或拔网线**）：
+#### 方式 A（推荐，默认）：模式 `[3]` 传统两阶段直刷
+直接双击运行 **`一键刷机_G7615AV5.bat`**，菜单里直接按回车（默认 **`[3]`**），或运行 `python scripts\flash_g7615av5.py --legacy-initramfs --bind-ip 192.168.1.100`。脚本自动完成（**期间切勿断电或拔网线**）：
+1. **自动开 Telnet**：调用 V3 版 `zteOnu.exe`（默认超密 `CMCCAdmin / aDm8H%MdA`；已开 `root / Zte521` 的机器自动直连）；
+2. **全分区备份**：导出至 `backups\G7615AV5_<SN>_<MAC>_<时间戳>\`，校验通过才继续；
+3. **写入内存系统**：`initramfs.itb` 写进原厂空闲 kernel 槽（遇坏块自动跳过、回读校验），改写 U-Boot 启动参数后重启进入 ZWRT 内存系统；
+4. **刷入正式固件**：通过 SSH `ubiformat` 出 217 MiB UBI，再 `sysupgrade -n` 刷入 `firmware\` 里的固件并重启；
+5. **自动验收**：等待 ZWRT SSH 上线，核验机型并运行 `zwrt-ppu-selftest --quick`。
+
+#### 方式 B（实验性）：模式 `[1]`「备份 + BootWeb + 高大全固件 + 自动验收」
+运行 **`一键刷机_G7615AV5.bat`**，菜单输入 **`1`**，脚本将自动完成：
 1. **自动开 Telnet**：调用 V3 版 `zteOnu.exe`（80 端口，默认超密 `CMCCAdmin / aDm8H%MdA`；若该机已开 `root / Zte521` 或已处于 BootWeb 恢复台则自动识别接管）；
 2. **阶段 0（免防火墙出站全分区备份）**：分块导出 `mtd1`~`mtd11`（全部 256 MiB 分区 + `setmac` + 原厂 U-Boot `env`）至 `backups\G7615AV5_<SN>_<MAC>_<时间戳>\`，**CRC32 + SHA-256 双向校验**；
 3. **阶段 1（安装 ZTE-BootWeb 到 `mtd6`）**：校验原厂 `kernel1` 头部与 CRC32 完好，将 `bootweb-g7615av5.uImage` 安装至空闲 `mtd6 (middle @ 0x01100000)` 并重启进入 `http://192.168.1.1/` 恢复台（约 20~25 秒）；
 4. **阶段 2（BootWeb HTTP 自动刷入高大全固件）**：直连 BootWeb API（自动绕过 Windows 系统代理），自动执行首次「重建 185 MiB UBI」→ 上传并校验刷入 `firmware\zwrt-zte-zx279133-zte_g7615av5-squashfs-sysupgrade.bin` → 自动重启；
 5. **阶段 3（正式版自动验收）**：等待 ZWRT SSH 上线，自动核验机型、`zte-boot status`、`/overlay` 空间并运行 `zwrt-ppu-selftest --quick`。
 
-#### 方式 B：先刷入 BootWeb 网页恢复台，再在浏览器手动选包刷机
+#### 方式 C（实验性）：模式 `[2]` 先刷入 BootWeb 网页恢复台，再在浏览器手动选包刷机
 - 双击运行 **`刷入BootWeb恢复台_G7615AV5.bat`**（自动开 Telnet + 备份 + 刷入 BootWeb），或开启 Telnet 后运行 **`tools\ZTE-BootWeb刷机工具.exe`** 点击「一键刷入 BootWeb 引导」；
 - 约 20~25 秒后浏览器自动打开 **`http://192.168.1.1/`**（ZTE BootWeb 恢复台）：
   1. **【首次刷机必做】** 点击 **「重建 UBI」** 并确认（约 5~10 秒完成，后续升级无需重复重建）；
@@ -89,7 +112,9 @@ netsh interface ip set address "以太网 2" static 192.168.1.100 255.255.255.0 
 
 ---
 
-## 三、ZTE-BootWeb 日常救砖、双系统切回原厂与卸载还原
+## 三、ZTE-BootWeb 日常救砖、双系统切回原厂与卸载还原（实验性）
+
+本节只适用于用模式 `[1]` / `[2]` 装了 BootWeb 的机器；默认模式 `[3]` 刷的机器没有 BootWeb。
 
 ### 1. 日常随时进入 BootWeb 恢复台（`http://192.168.1.1/`，约 20~25 秒就绪）
 电脑网口设静态 IP `192.168.1.100/24` 并插光猫千兆 LAN2/LAN3/LAN4 口，然后在 ZWRT 的 SSH / TTYD 命令行执行：
@@ -216,11 +241,11 @@ zte-boot bootweb && reboot
 
 - **自定义超管密码**（若某批次不是 `CMCCAdmin / aDm8H%MdA`）：
   ```powershell
-  python scripts\flash_g7615av5.py --bind-ip 192.168.1.100 --web-user <账号> --web-pass <密码>
+  python scripts\flash_g7615av5.py --legacy-initramfs --bind-ip 192.168.1.100 --web-user <账号> --web-pass <密码>
   ```
 - **已开启 Telnet（如 `root / Zte521`）直接刷机**：
   ```powershell
-  python scripts\flash_g7615av5.py --bind-ip 192.168.1.100 --telnet-user root --telnet-pass Zte521
+  python scripts\flash_g7615av5.py --legacy-initramfs --bind-ip 192.168.1.100 --telnet-user root --telnet-pass Zte521
   ```
 - **刷 Lite 版（从光猫）**：
   ```powershell
@@ -230,8 +255,8 @@ zte-boot bootweb && reboot
 
   > ⚠️ **`v2026.12.19-0f16238734` 及更早的 Lite 版（含 `zte-fttr-slave`）升级到新版时，必须不保留配置**（LuCI 升级时取消勾选「保留配置」，或 `sysupgrade -n`），即升级并恢复出厂设置。新版删除了 `fttr_slave` / `fttr_hw_bridge` / `fttr_auto_mesh` 这些选项，也不迁移旧版 Lite 的配置。恢复出厂后接上主光猫即可零操作自动入网。
 - **仅备份全分区不刷机**：双击运行 `仅备份全分区_G7615AV5.bat`（默认走免防火墙出站 TCP 高速备份）。
-- **仅刷入 BootWeb 恢复台不自动刷固件**：双击运行 `刷入BootWeb恢复台_G7615AV5.bat`（若无需本地备份可加 `--skip-backup` 参数，约 25 秒直进 `http://192.168.1.1/`）。
-- **使用旧版传统两阶段 `initramfs` 217 MiB 分区直刷**：在 `一键刷机_G7615AV5.bat` 菜单选 `3`，或运行 `python scripts\flash_g7615av5.py --legacy-initramfs --bind-ip 192.168.1.100`。
+- **仅刷入 BootWeb 恢复台不自动刷固件（实验性）**：双击运行 `刷入BootWeb恢复台_G7615AV5.bat`（若无需本地备份可加 `--skip-backup` 参数，约 25 秒直进 `http://192.168.1.1/`）。
+- **直接运行 Python 脚本时的模式**：不带 `--menu` 时脚本默认走 BootWeb（模式 `[1]`），所以上面的命令都显式加了 `--legacy-initramfs`（模式 `[3]`）；想用 BootWeb 时去掉这个参数。
 - **自行在 Linux / WSL 从源码复现编译**（与 GitHub Actions 同一套流程）：
   ```powershell
   wsl -u root -- bash scripts/wsl_build_g7615av5_full.sh   # 高大全版 / 主光猫 (无 iStore，含 BootWeb 支持) → firmware\
