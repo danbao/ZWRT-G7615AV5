@@ -691,7 +691,7 @@ def select_interactive_mode(bootweb_only_preset: bool, legacy_preset: bool) -> t
     print("请选择刷机模式：")
     print("  [1] 全自动一键免拆刷机（推荐，默认）：")
     print("      全分区备份 -> 刷入 ZTE-BootWeb 网页恢复台 -> 自动重建 185 MiB UBI 并刷入高大全固件")
-    print("      （只读保留原厂主系统 kernel1，支持按住 WiFi/LED 键或 zte-boot bootweb 随时进恢复台 / 一键回原厂）")
+    print("      （只读保留原厂主系统 kernel1，可用 zte-boot bootweb 随时进恢复台 / 一键回原厂）")
     print("  [2] 仅刷入 ZTE-BootWeb 网页恢复台（不自动刷系统，完成后打开 http://192.168.1.1/ 网页自选固件）")
     print("  [3] 传统两阶段 initramfs 直刷模式（覆盖 kernel1 为 16M kernel + 217M UBI，不安装 BootWeb）")
     print("\n输入序号 [1/2/3]（直接按回车默认选 1，Ctrl+C 取消）: ", end="", flush=True)
@@ -838,10 +838,10 @@ def main():
     verify_permanent_zwrt(args.ip, bind_ip=local_ip)
 
     print("\n[SUCCESS] ZTE ZXHN G7615AV5 flashed to ZWRT via ZTE-BootWeb! Web UI: http://192.168.1.1 (root / no password)")
-    print("          Recovery Console: hold WiFi/LED button on power-on, or run 'zte-boot bootweb && reboot' in SSH.")
+    print("          Recovery Console: run 'zte-boot bootweb && reboot' in SSH (the button entry does not work yet).")
     if args.menu:
         print(f"\n[完成] 本台 G7615AV5 已通过 ZTE-BootWeb 成功刷入 ZWRT {EDITION_NAMES[args.edition]}！管理地址: http://192.168.1.1")
-        print("       日后随时按住机身 WiFi/LED 键插电，或在 SSH 执行 zte-boot bootweb && reboot 即可回到 BootWeb 恢复台。")
+        print("       日后在 SSH 执行 zte-boot bootweb && reboot 即可回到 BootWeb 恢复台（按键进恢复台目前不可用）。")
 
 
 if __name__ == "__main__":
