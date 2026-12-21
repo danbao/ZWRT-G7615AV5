@@ -256,6 +256,8 @@ zte-boot bootweb && reboot
   > ⚠️ **`v2026.12.19-0f16238734` 及更早的 Lite 版（含 `zte-fttr-slave`）升级到新版时，必须不保留配置**（LuCI 升级时取消勾选「保留配置」，或 `sysupgrade -n`），即升级并恢复出厂设置。新版删除了 `fttr_slave` / `fttr_hw_bridge` / `fttr_auto_mesh` 这些选项，也不迁移旧版 Lite 的配置。恢复出厂后接上主光猫即可零操作自动入网。
 - **仅备份全分区不刷机**：双击运行 `仅备份全分区_G7615AV5.bat`（默认走免防火墙出站 TCP 高速备份）。
 - **仅刷入 BootWeb 恢复台不自动刷固件（实验性）**：双击运行 `刷入BootWeb恢复台_G7615AV5.bat`（若无需本地备份可加 `--skip-backup` 参数，约 25 秒直进 `http://192.168.1.1/`）。
+- **BOOT 版本检查**：写 U-Boot 启动参数前（模式 `[1]`/`[2]`/`[3]` 都会），脚本从备份的 `mtd1_u-boot.bin` 里读出 BOOT 版本并打印。目前只在 `V3.0.6P1N6` 上实测过；其他版本或读不到版本（例如用了 `--skip-backup`）时，要输入 `yes` 才继续。无人值守运行可加 `--allow-unverified-boot` 跳过确认。
+- **BootWeb 超时诊断**：刷入 BootWeb 后若 75 秒内没上线，脚本不再打印报错堆栈，而是继续探测约 2 分钟：若 `http://192.168.1.1/` 出现原厂登录页，提示「BootWeb 没接管，原厂已启动」；始终连不上时列出要检查和反馈的信息（网口、`ping`、`arp -a`、指示灯）。
 - **直接运行 Python 脚本时的模式**：不带 `--menu` 时脚本默认走 BootWeb（模式 `[1]`），所以上面的命令都显式加了 `--legacy-initramfs`（模式 `[3]`）；想用 BootWeb 时去掉这个参数。
 - **自行在 Linux / WSL 从源码复现编译**（与 GitHub Actions 同一套流程）：
   ```powershell
