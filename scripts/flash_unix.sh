@@ -26,8 +26,8 @@ Wrapper Options:
 Common Passthrough Options:
   --bind-ip <ip>        Local source IP on the NIC connected to the ONT (e.g. 192.168.1.100)
   --edition <full|lite> Firmware edition (default: full)
-  --bootweb-only        Install ZTE-BootWeb recovery console only
-  --legacy-initramfs    Use legacy two-stage initramfs -> 217 MiB UBI flow
+  --bootweb-only        Install experimental ZTE-BootWeb recovery console only
+  --legacy-initramfs    Use recommended two-stage initramfs -> 217 MiB UBI flow
   --stage2-only         Skip Stage 0/1 (device already in BootWeb or initramfs)
   --skip-backup         Skip Stage 0 backup
   --web-user <user>     Stock ONT web super-admin user (default: CMCCAdmin)
@@ -35,12 +35,12 @@ Common Passthrough Options:
   --telnet-user <user>  Existing Telnet username (skips zteOnu)
   --telnet-pass <pass>  Existing Telnet password
   --zteonu <path>       Custom zteOnu binary path
-  --menu                Interactive Chinese checklist & mode selection
+  --menu                Interactive Chinese checklist & mode selection (defaults to [3])
 
 Examples:
-  ./scripts/flash_unix.sh --auto-build-zteonu --bind-ip 192.168.1.100
+  ./scripts/flash_unix.sh --auto-build-zteonu --legacy-initramfs --bind-ip 192.168.1.100
   ./scripts/flash_unix.sh --backup-only --bind-ip 192.168.1.100
-  ./scripts/flash_unix.sh --edition lite --bind-ip 192.168.1.100
+  ./scripts/flash_unix.sh --legacy-initramfs --edition lite --bind-ip 192.168.1.100
 EOF
 }
 

@@ -9,8 +9,9 @@
 1. 确保本机已安装 **Python 3**（安装时勾选 `Add python.exe to PATH`）以及 Windows 自带 **OpenSSH (`ssh`)**。
 2. 直接克隆或下载本仓库 ZIP 到本地目录（例如 `C:\ZWRT-G7615AV5`），仓库已内置：
    - `tools\zteOnu.exe`（支持 2024–2026 `webFac` V3 协议自动开临时 Telnet，已开 `root / Zte521` 自动直连）
-   - `tools\bootweb-g7615av5.uImage` / `tools\zx_bootweb_ctl` / `tools\zx_recv.b64`
-   - `tools\ZTE-BootWeb刷机工具.exe`（独立 GUI 工具，适合已开 Telnet 后手动刷入 BootWeb）
+   - `tools\zx_recv.b64`（免防火墙出站传输组件）
+   - `firmware\zwrt-zte-zx279133-zte_g7615av5-initramfs.itb` + `tools\mtd_flash_aarch64`（默认模式 `[3]` 传统两阶段直刷使用）
+   - `tools\bootweb-g7615av5.uImage` / `tools\zx_bootweb_ctl` / `tools\ZTE-BootWeb刷机工具.exe`（实验性 BootWeb 网页恢复台及独立 GUI 工具）
    - `firmware\` 与 `firmware\lite\` 预编译固件
 
 ---
@@ -32,25 +33,34 @@ netsh interface ip set address "以太网 2" static 192.168.1.100 255.255.255.0 
 # netsh interface ip set address "以太网 2" static 192.168.1.100 255.255.255.0
 ```
 
-> **为什么要先设静态 IP？** `BootWeb` 网页恢复台（`http://192.168.1.1/`）运行于 U-Boot 阶段，不提供 DHCP 服务；提前设好 `192.168.1.100/24` 可保证原厂系统 → BootWeb 恢复台 → ZWRT 正式系统三阶段无缝直连。
+> **为什么要先设静态 IP？** 刷机过程中光猫会在原厂系统、ZWRT 内存系统（或 BootWeb 恢复台）和 ZWRT 正式系统之间切换，中间阶段不提供 DHCP；提前设好 `192.168.1.100/24` 可保证全程直连。
 
 ---
 
 ## 三、连接光猫并运行脚本
 
-1. **拔掉光猫光纤**，接通电源，网线直连电脑与光猫 **千兆 LAN2 / LAN3 / LAN4 口**（BootWeb 与内存引导阶段请勿插 `lan1` 2.5G 口）。
+1. **拔掉光猫光纤**，接通电源，网线直连电脑与光猫 **千兆 LAN2 / LAN3 / LAN4 口**（内存引导与 BootWeb 阶段请勿插 `lan1` 2.5G 口）。
 2. 等待光猫启动完成，按需求任选一种方式：
 
-### 方式 A（推荐）：一键全自动「备份 + BootWeb + 固件 + 自动验收」
+### 方式 A（推荐，默认）：模式 `[3]` 传统两阶段直刷
 
-双击运行根目录的 **`一键刷机_G7615AV5.bat`**，直接按回车选择默认模式 **`[1]`**（期间切勿断电或拔网线）：
+双击运行根目录的 **`一键刷机_G7615AV5.bat`**，菜单里直接按回车选择默认模式 **`[3]`**（或运行 `python scripts\flash_g7615av5.py --legacy-initramfs --bind-ip 192.168.1.100`，期间切勿断电或拔网线）：
+1. **自动开 Telnet**：调用 V3 版 `zteOnu.exe`（默认超密 `CMCCAdmin / aDm8H%MdA`；已开 `root / Zte521` 的机器自动直连）；
+2. **全分区备份**：导出至 `backups\G7615AV5_<SN>_<MAC>_<时间戳>\`，CRC32 + SHA-256 校验通过才继续；
+3. **写入内存系统**：`initramfs.itb` 写进原厂空闲 kernel 槽（遇坏块自动跳过、回读校验），改写 U-Boot 启动参数后重启进入 ZWRT 内存系统；
+4. **刷入正式固件**：通过 SSH `ubiformat` 出 217 MiB UBI，再 `sysupgrade -n` 刷入 `firmware\` 里的固件并重启；
+5. **自动验收**：等待 ZWRT SSH 上线，核验机型并运行 `zwrt-ppu-selftest --quick`。
+
+### 方式 B（实验性）：模式 `[1]`「备份 + BootWeb + 高大全固件 + 自动验收」
+
+运行 **`一键刷机_G7615AV5.bat`**，菜单输入 **`1`**，脚本自动完成（BootWeb 局限与注意事项见 [docs/bootweb-and-recovery.md](bootweb-and-recovery.md)）：
 1. 自动调用 V3 版 `zteOnu.exe` 开 Telnet（默认超密 `CMCCAdmin / aDm8H%MdA`，若已开 `root / Zte521` 或处于 BootWeb 则自动接管）；
 2. **阶段 0**：通过出站 TCP（免 Windows 防火墙拦截）分块备份 `mtd1`~`mtd11` 到 `backups\G7615AV5_<SN>_<MAC>_<时间戳>\`，CRC32 + SHA-256 双向校验；
 3. **阶段 1**：校验原厂 `kernel1` 后将 BootWeb 写入空闲 `mtd6 (middle)`，重启进入恢复台；
 4. **阶段 2**：直连 BootWeb HTTP API（自动绕过 Windows 系统代理），首次自动重建 185 MiB 统一 UBI 并刷入固件；
 5. **阶段 3**：等待 ZWRT 上线，核验机型、`zte-boot status`、`/overlay` 空间与 `zwrt-ppu-selftest --quick`。
 
-### 方式 B：先刷入 BootWeb 恢复台，再在浏览器手动选包刷机
+### 方式 C（实验性）：模式 `[2]` 先刷入 BootWeb 恢复台，再在浏览器手动选包刷机
 
 - 双击 **`刷入BootWeb恢复台_G7615AV5.bat`**（或手动开 Telnet 后运行 `tools\ZTE-BootWeb刷机工具.exe` 点击「一键刷入 BootWeb 引导」）。
 - 约 20~25 秒后浏览器打开 `http://192.168.1.1/`：
@@ -60,24 +70,23 @@ netsh interface ip set address "以太网 2" static 192.168.1.100 255.255.255.0 
 
 ### 常用命令行变体
 
+> **直接运行 Python 脚本时的模式**：不带 `--menu` 时脚本默认走实验性 BootWeb（模式 `[1]`），所以下面命令均显式加了 `--legacy-initramfs`（模式 `[3]`）；想用 BootWeb 时去掉该参数即可。
+
 ```powershell
-# 刷 Lite 版（FTTR 从光猫）
+# 刷 Lite 版（FTTR 从光猫；交互菜单默认模式 [3]）
 .\一键刷机_G7615AV5.bat --edition lite
 
 # 仅全分区备份不刷机
 .\仅备份全分区_G7615AV5.bat
 
-# 自定义原厂超密
-python scripts\flash_g7615av5.py --bind-ip 192.168.1.100 --web-user <账号> --web-pass <密码>
+# 自定义原厂超密（默认推荐模式 [3]）
+python scripts\flash_g7615av5.py --legacy-initramfs --bind-ip 192.168.1.100 --web-user <账号> --web-pass <密码>
 
-# 已知 Telnet 凭据直接刷机
-python scripts\flash_g7615av5.py --bind-ip 192.168.1.100 --telnet-user root --telnet-pass Zte521
+# 已知 Telnet 凭据直接刷机（如 2026 批次经串口/其他工具开 Telnet 后）
+python scripts\flash_g7615av5.py --legacy-initramfs --bind-ip 192.168.1.100 --telnet-user root --telnet-pass Zte521
 
-# 仅安装 BootWeb 且跳过本地备份（约 25 秒直进恢复台）
+# 仅安装实验性 BootWeb 且跳过本地备份（约 25 秒直进恢复台）
 .\刷入BootWeb恢复台_G7615AV5.bat --skip-backup
-
-# 传统两阶段 initramfs 217 MiB 布局直刷
-python scripts\flash_g7615av5.py --legacy-initramfs --bind-ip 192.168.1.100
 ```
 
 ---

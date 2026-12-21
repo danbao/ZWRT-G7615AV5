@@ -1,33 +1,48 @@
-# ZTE-BootWeb 不死引导架构、救砖与还原原厂
+# 分区布局、ZTE-BootWeb（实验性）与救砖还原
 
-## 一、ZTE-BootWeb 分区架构设计
+## 一、分区布局对比
 
-相比直接覆盖原厂 `kernel1` 的传统直刷方案，本仓库默认采用 **ZTE-BootWeb 网页版 U-Boot 恢复台架构**：
+### 1. 默认推荐：传统两阶段直刷布局（模式 `[3]`）
 
-- **原厂引导与主系统 100% 只读保护**：`mtd0 ~ mtd7`（含 `bootrom`、`u-boot`、校准参数 `parameter tags` / `wlan`、`usercfg` 以及 **48 MiB 原厂主系统 `kernel1 @ 0x01700000`**）全程不改写。
-- **空闲分区驻留恢复台**：`bootweb-g7615av5.uImage`（62 KiB）与 `ZXBW` 状态块仅写入原厂闲置全空分区 `mtd6 (middle @ 0x01100000, 6 MiB)`。
-- **185 MiB 统一动态 UBI（`0x04700000..0x10000000`）**：将 `kernel2 + osgi1 + osgi2 + plugin_data` 合并为统一 UBI（内含 `ubi0:kernel` + `ubi0:rootfs` + `ubi0:rootfs_data`，剩余 `/overlay` 约 **140+ MiB**），兼容 BootWeb 网页刷入与后续 LuCI / SSH 在线 `sysupgrade`。
+刷机脚本交互菜单直接按回车即为模式 `[3]`（命令行使用 `--legacy-initramfs`）：
+- 先做全分区备份（`mtd1`~`mtd11`，CRC32 + SHA-256 校验），**备份目录请妥善保存**，这是日后回原厂的唯一依据；
+- 将 `initramfs.itb` 写入原厂当前**没在用**的 kernel 槽，改写 U-Boot 启动参数后进入 ZWRT 内存系统，再 `ubiformat` + `sysupgrade -n` 刷入正式固件；
+- **最终布局**：`kernel @ 0x01700000`（16 MiB）+ `ubi @ 0x02700000`（217 MiB）。`u-boot`、校准参数（`parameter tags` / `wlan`）、`usercfg`、`middle` 不动；**原厂 `kernel1/2`、`osgi1/2`、`plugin_data` 会被覆盖**，原厂系统不再保留；
+- 之后直接在 LuCI / SSH 在线 `sysupgrade` 即可升级，台架上的 G7615AV5 一直使用这个布局；
+- 想回原厂时需通过 TTL 串口进 U-Boot，从备份写回被覆盖的分区并恢复原厂启动参数。
 
-*(如需兼容早期单系统 217 MiB 布局，可使用 `--legacy-initramfs` 模式，将 16 MiB `kernel` 放于 `0x01700000`、217 MiB `ubi` 放于 `0x02700000`，会覆盖原厂 `kernel1`。)*
+### 2. 实验性：ZTE-BootWeb 网页恢复台布局（模式 `[1]` / `[2]`）
+
+> ⚠️ **BootWeb 目前按实验性功能提供，不再默认推荐**：
+> - 已发布的 `tools/bootweb-g7615av5.uImage` 里按键检测入口是空函数，按机身按键**进不了**恢复台；
+> - 台架尚未在 BootWeb 布局下做过完整验收，"已装过 BootWeb 再走模式 `[3]`" 或传统布局改成 BootWeb 也均未验证；
+> - 修好按键入口并经过上机验证后，才会再评估是否恢复推荐。
+
+BootWeb 布局的设计如下：
+- **原厂引导与主系统保留**：`mtd0 ~ mtd7`（含 `bootrom`、`u-boot`、校准参数 `parameter tags` / `wlan`、`usercfg` 以及 **48 MiB 原厂主系统 `kernel1 @ 0x01700000`**）不改写；
+- **空闲分区驻留恢复台**：`bootweb-g7615av5.uImage`（62 KiB）与 `ZXBW` 状态块仅写入原厂闲置全空分区 `mtd6 (middle @ 0x01100000, 6 MiB)`；
+- **185 MiB 统一动态 UBI（`0x04700000..0x10000000`）**：将 `kernel2 + osgi1 + osgi2 + plugin_data` 合并为统一 UBI（内含 `ubi0:kernel` + `ubi0:rootfs` + `ubi0:rootfs_data`，剩余 `/overlay` 约 **140+ MiB**），兼容 BootWeb 网页刷入与后续 LuCI / SSH 在线 `sysupgrade`；
+- **在线升级的版本要求**：BootWeb 布局（统一 UBI）下用 LuCI / SSH `sysupgrade` 在线升级，需要本仓库 `v2026.12.17-ba90ad2c4f` 及以后的固件。更早的固件、上游 `fxfall/ZWRT` 自行编译的固件，或直接用 `ZWRT-Mod` 源码编译（未运行 `scripts/apply_bootweb_support.sh`）的固件不认这种布局，会报 `unsupported ZTE board layout`。遇到该报错时请回到 BootWeb 网页刷入，**不要用 `sysupgrade -F` 强刷**。
 
 ---
 
-## 二、日常随时进入 BootWeb 恢复台（`http://192.168.1.1/`）
+## 二、进入 BootWeb 恢复台（仅适用实验性模式 `[1]` / `[2]`）
 
-由于 U-Boot 阶段的 BootWeb **不提供 DHCP 服务**，请先将电脑网口设静态 IP `192.168.1.100/24`，并连接光猫千兆 **`LAN2` / `LAN3` / `LAN4`** 口（避免使用 2.5G 口 `lan1`），然后任选以下一种方式触发：
+> 本节与第三节**仅适用于通过模式 `[1]` / `[2]` 安装了 BootWeb 的机器**；默认模式 `[3]` 刷的机器没有 BootWeb。
 
-1. **方式 1（推荐，免卡针物理按键）**：
-   - 断电状态下**按住机身侧面的 `WiFi (WLAN)` 键或 `LED` 指示灯键**再插电，约 17 秒看到**红色故障灯闪烁**后松手，约 20~25 秒后访问 `http://192.168.1.1/`。
-2. **方式 2（Reset 复位孔）**：
-   - 先插电等待约 **4~5 秒**（待电源绿灯亮起，避开原厂 U-Boot 通电初段的 TFTP `upgrade.bin` 探测），再按住 `Reset` 键至红灯快闪时松手。
-3. **方式 3（ZWRT SSH / TTYD 命令行）**：
-   ```bash
-   zte-boot bootweb && reboot
-   ```
+电脑网口设静态 IP `192.168.1.100/24` 并插光猫千兆 **`LAN2` / `LAN3` / `LAN4`** 口（避免使用 2.5G 口 `lan1`），然后在 ZWRT 的 SSH / TTYD 命令行执行：
+
+```bash
+zte-boot bootweb && reboot
+```
+
+约 20~25 秒后访问 `http://192.168.1.1/`。
+
+> ⚠️ **按键进恢复台目前不可用**：本仓库已发布的 `tools/bootweb-g7615av5.uImage` 里，按键检测入口是一个直接返回"未按下"的空函数，所以按住 `WiFi`、`LED` 或 `Reset` 键插电都**进不了** BootWeb（旧版文档写的按键方法不成立）。修好按键入口的版本验证后会随新版发布并更新这里；在此之前，ZWRT 起不来时只能用 TTL 串口处理（见第四节）。
 
 ---
 
-## 三、双系统切换与彻底还原原厂
+## 三、双系统切换与彻底还原原厂（BootWeb 布局）
 
 ### 1. 临时引导回原厂主系统（保留 ZWRT 与 BootWeb）
 - 在 BootWeb 网页点击 **「引导进入原厂系统（保留 BootWeb）」**；
@@ -35,7 +50,7 @@
   ```bash
   zte-boot oem && reboot
   ```
-- 设备将单次引导进入原厂主系统 `kernel1`；再次重启或按住 `WiFi/LED` 键插电仍可回到 ZWRT / BootWeb。
+- 设备将单次引导进入原厂主系统 `kernel1`；再次重启即回到 ZWRT。
 
 ### 2. 彻底恢复原厂分区并卸载 BootWeb
 1. `mtd0 ~ mtd7`（含引导、校准及原厂主系统 `kernel1`）未被改动，无需恢复；
@@ -51,7 +66,9 @@
 
 ## 四、极端情况：3.3V USB-TTL 救回原厂
 
-仅当 U-Boot 环境变量损坏且无法进入 BootWeb 时需要拆机接 TTL（3.3V TTL，波特率 `115200 8N1`，**严禁接 VCC 引脚**）。通电后按串口提示中断进入 U-Boot 命令行，执行：
+当使用默认模式 `[3]`（传统布局）需要还原原厂，或 BootWeb 布局下系统无法启动且无法进入恢复台时，需拆机接 TTL（3.3V TTL，波特率 `115200 8N1`，**严禁接 VCC 引脚**）。通电后按串口提示中断进入 U-Boot 命令行：
+- 若为传统模式 `[3]` 布局，需先从本地全分区备份写回被覆盖的原厂分区，再恢复如下启动参数；
+- 若为 BootWeb 布局且原厂 `kernel1` 完好，可直接恢复原厂 U-Boot 启动参数：
 
 ```text
 setenv bootcmd 'zxboot'

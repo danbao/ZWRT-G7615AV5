@@ -46,7 +46,7 @@ step [2] send sq: [00:07:29:55:35:57] factory flow failed: unknown error
 
 ## 三、直连网口配置（静态 IP + 克隆 MAC）
 
-中兴 `webFac` V3 开 Telnet 会校验请求方 MAC（默认要求 `00:07:29:55:35:57`），且进入 `BootWeb` 恢复台后光猫处于 U-Boot 阶段、**不提供 DHCP 服务**，因此必须在刷机前配置静态 IP `192.168.1.100/24`。
+中兴 `webFac` V3 开 Telnet 会校验请求方 MAC（默认要求 `00:07:29:55:35:57`），且刷机中途光猫在原厂系统、ZWRT 内存系统（或 BootWeb 恢复台）与正式系统间切换时**不提供 DHCP 服务**，因此必须在刷机前配置静态 IP `192.168.1.100/24`。
 
 仓库提供 [`scripts/setup_net_unix.sh`](../scripts/setup_net_unix.sh)（**默认处于 `--dry-run` 只打印不修改**）：
 
@@ -81,24 +81,26 @@ ping -c 2 192.168.1.1
 
 ## 四、执行备份与刷机
 
-统一入口脚本为 [`scripts/flash_unix.sh`](../scripts/flash_unix.sh)（会自动使用 `python3 -u` 并将输出保存至当前目录的 `flash_<时间戳>.log`）：
+统一入口脚本为 [`scripts/flash_unix.sh`](../scripts/flash_unix.sh)（会自动使用 `python3 -u` 并将输出保存至当前目录的 `flash_<时间戳>.log`）。
 
-### 模式 1：默认全自动刷机（推荐：全分区备份 + ZTE-BootWeb + ZWRT）
+> **命令行模式提示**：使用 `--menu` 交互菜单时默认回车选模式 `[3]`（传统两阶段直刷）；不带 `--menu` 直接传参时脚本默认仍走实验性 BootWeb，因此推荐显式加上 `--legacy-initramfs`。
+
+### 模式 1（推荐，默认）：传统两阶段 `initramfs` 直刷（217 MiB UBI 布局）
 
 ```bash
 # Full 版（高大全，主光猫/主力路由）
-./scripts/flash_unix.sh --auto-build-zteonu --bind-ip 192.168.1.100
+./scripts/flash_unix.sh --auto-build-zteonu --legacy-initramfs --bind-ip 192.168.1.100
 
 # Lite 版（FTTR 从光猫）
-./scripts/flash_unix.sh --auto-build-zteonu --edition lite --bind-ip 192.168.1.100
+./scripts/flash_unix.sh --auto-build-zteonu --legacy-initramfs --edition lite --bind-ip 192.168.1.100
 ```
 
-脚本自动完成以下闭环（全程约 5~6 分钟，**切勿断电或拔网线**）：
-1. 调用 `zteOnu` 通过 80 端口（默认超密 `CMCCAdmin / aDm8H%MdA`）开启临时 Telnet（若已开启 `root / Zte521` 或已处于 BootWeb 则自动接管）；
-2. **Stage 0**：分块导出 `mtd1`~`mtd11` 全分区至 `backups/G7615AV5_<SN>_<MAC>_<时间戳>/` 并双向校验 CRC32 + SHA-256；
-3. **Stage 1**：校验原厂 `kernel1` 完好后将 `bootweb-g7615av5.uImage` 写入空闲 `mtd6 (middle)`，重启进入 BootWeb；
-4. **Stage 2**：直连 BootWeb HTTP API，首次自动重建 185 MiB 统一 UBI 并刷入所选 `*-squashfs-sysupgrade.bin`；
-5. **Stage 3**：等待 ZWRT 上线并验证机型、`zte-boot status`、`/overlay` 空间以及 `zwrt-ppu-selftest --quick`（期望 `PASS=9 FAIL=0`）。
+脚本自动完成以下闭环（**切勿断电或拔网线**）：
+1. 调用 `zteOnu` 通过 80 端口（默认超密 `CMCCAdmin / aDm8H%MdA`）开启临时 Telnet（已开 `root / Zte521` 自动直连）；
+2. **Stage 0**：分块导出 `mtd1`~`mtd11` 全分区至 `backups/G7615AV5_<SN>_<MAC>_<时间戳>/` 并双向校验 CRC32 + SHA-256（**请妥善保存备份，作为回原厂唯一依据**）；
+3. **Stage 1**：将 `initramfs.itb` 写入原厂空闲 kernel 槽（自动避让坏块并回读校验），改写 U-Boot 启动参数进入 ZWRT 内存系统；
+4. **Stage 2**：通过 SSH `ubiformat` 出 217 MiB UBI 并执行 `sysupgrade -n` 刷入所选固件；
+5. **Stage 3**：等待 ZWRT 上线并验证机型与 `zwrt-ppu-selftest --quick`（期望 `PASS=9 FAIL=0`）。
 
 ### 模式 2：仅全分区备份（不改写 Flash）
 
@@ -106,7 +108,15 @@ ping -c 2 192.168.1.1
 ./scripts/flash_unix.sh --backup-only --auto-build-zteonu --bind-ip 192.168.1.100
 ```
 
-### 模式 3：仅安装 BootWeb 网页恢复台
+### 模式 3（实验性）：BootWeb 全自动刷机（185 MiB 统一 UBI）
+
+> ⚠️ BootWeb 目前为实验性：已发布 `bootweb-g7615av5.uImage` 的按键入口不可用（只能通过 SSH `zte-boot bootweb && reboot` 进入），且 BootWeb 布局尚未做过完整台架验收，详见 [docs/bootweb-and-recovery.md](bootweb-and-recovery.md)。
+
+```bash
+./scripts/flash_unix.sh --auto-build-zteonu --bind-ip 192.168.1.100
+```
+
+### 模式 4（实验性）：仅安装 BootWeb 网页恢复台
 
 ```bash
 ./scripts/flash_unix.sh --auto-build-zteonu --bootweb-only --bind-ip 192.168.1.100
@@ -118,16 +128,10 @@ ping -c 2 192.168.1.1
 > # 然后在本地浏览器访问 http://127.0.0.1:8080/
 > ```
 
-### 模式 4：传统两阶段 `initramfs` 直刷（217 MiB UBI 布局）
-
-```bash
-./scripts/flash_unix.sh --auto-build-zteonu --legacy-initramfs --bind-ip 192.168.1.100
-```
-
 ### 常见可选参数
 
 - 非默认原厂超密：`--web-user <账号> --web-pass <密码>`
-- 已知 Telnet 凭据直接跳过 `zteOnu`：`--telnet-user root --telnet-pass Zte521`
+- 已知 Telnet 凭据直接跳过 `zteOnu`（如 2026 批次经串口/其他工具开 Telnet 后）：`--telnet-user root --telnet-pass Zte521`
 - Stage 1 成功但 Stage 2 中断时续刷（**切勿重跑 Stage 1**）：`--stage2-only --bind-ip 192.168.1.100`
 
 ---
@@ -148,11 +152,11 @@ rsync -avz tools/mtd_flash_aarch64 tools/bootweb-g7615av5.uImage \
   tools/zx_bootweb_ctl tools/zx_recv.b64 tools/zteOnu-linux-arm64 \
   <user>@<jump-host>:~/zwrt-g7615av5/tools/
 
-# 3. 登录跳板机配置 eth0（注意保留 Wi-Fi/管理网默认路由）并执行刷机
+# 3. 登录跳板机配置 eth0（注意保留 Wi-Fi/管理网默认路由）并执行推荐模式刷机
 ssh <user>@<jump-host>
 cd ~/zwrt-g7615av5
 ./scripts/setup_net_unix.sh --iface eth0 --apply
-./scripts/flash_unix.sh --bind-ip 192.168.1.100
+./scripts/flash_unix.sh --legacy-initramfs --bind-ip 192.168.1.100
 
 # 4. 刷完后从开发机将全分区原厂备份拉回本地并校验 SHA-256（backups/ 已在 .gitignore 中忽略）
 mkdir -p backups
