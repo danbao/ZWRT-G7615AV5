@@ -320,8 +320,13 @@ PYFS
   # Linux 7.2 removed strncpy(); backports' mac80211 tracepoints still call it. They are
   # only compiled when kernel tracing is on (KERNEL_DEBUG_INFO_BTF -> KERNEL_BPF_EVENTS,
   # as in the Honk edition), so Full/Lite never hit it, but the patch is harmless there.
-  echo "[*] Adding mac80211 backports fixes for Linux >= 7.2 (strncpy removal)"
-  install -m 0644 "$REPO_DIR"/patches/mac80211/*.patch package/kernel/mac80211/patches/build/
+  # Skip when upstream backports (e.g. ZWRT-Mod >= 61acf5ef81) already carry strscpy_pad.
+  if grep -rq 'strscpy_pad' package/kernel/mac80211/patches/build/ 2>/dev/null; then
+    echo "[*] Upstream mac80211 already carries strscpy_pad fix for Linux >= 7.2; skipping toolkit 440 patch"
+  else
+    echo "[*] Adding mac80211 backports fixes for Linux >= 7.2 (strncpy removal)"
+    install -m 0644 "$REPO_DIR"/patches/mac80211/*.patch package/kernel/mac80211/patches/build/
+  fi
 
   # OpenWrt's rules.mk sets CCACHE_NOCOMPRESS:=true, which causes uncompressed DWARF -g
   # objects (KERNEL_DEBUG_INFO_BTF) to thrash the ccache size limit (~1k+ evictions/build).
