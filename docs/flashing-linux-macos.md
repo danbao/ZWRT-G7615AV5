@@ -133,6 +133,8 @@ ping -c 2 192.168.1.1
 - 非默认原厂超密：`--web-user <账号> --web-pass <密码>`
 - 已知 Telnet 凭据直接跳过 `zteOnu`（如 2026 批次经串口/其他工具开 Telnet 后）：`--telnet-user root --telnet-pass Zte521`
 - Stage 1 成功但 Stage 2 中断时续刷（**切勿重跑 Stage 1**）：`--stage2-only --bind-ip 192.168.1.100`
+- **BOOT 版本检查**：写 U-Boot 启动参数前（模式 `[1]`/`[2]`/`[3]` 都会），脚本会从备份的 `mtd1_u-boot.bin` 读取 BOOT 版本并打印。目前仅在 `V3.0.6P1N6` 上实测过；其他版本或读不到版本（如使用了 `--skip-backup`）时需输入 `yes` 确认。无人值守运行可加 `--allow-unverified-boot` 跳过确认。
+- **BootWeb 超时诊断**：刷入 BootWeb 后若 75 秒内未上线，脚本会继续探测约 2 分钟；若 `http://192.168.1.1/` 出现原厂登录页会提示「BootWeb 没接管，原厂已启动」，始终失联时列出网口、`ping`、`arp` 与指示灯排查清单（不再直接抛出堆栈）。
 
 ---
 

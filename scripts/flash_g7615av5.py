@@ -260,6 +260,14 @@ def probe_bootweb_info(host: str, bind_ip: str = "", timeout: float = 2.0) -> di
     return None
 
 
+class BootWebTimeout(RuntimeError):
+    """BootWeb /api/info never answered. Reported without a traceback."""
+
+
+class UserAbort(RuntimeError):
+    """The user declined a confirmation. Reported without a traceback."""
+
+
 def wait_for_bootweb(host: str, timeout: float = 75.0, bind_ip: str = "") -> dict:
     print(f"[*] Waiting for ZTE BootWeb recovery console at http://{host}/ (timeout {int(timeout)}s)...")
     deadline = time.time() + timeout
@@ -272,7 +280,212 @@ def wait_for_bootweb(host: str, timeout: float = 75.0, bind_ip: str = "") -> dic
             )
             return info
         time.sleep(1.5)
-    raise RuntimeError(f"Timed out waiting for ZTE BootWeb at http://{host}/ (check LAN2/LAN3/LAN4 cable & static IP 192.168.1.100/24)")
+    raise BootWebTimeout(f"Timed out waiting for ZTE BootWeb at http://{host}/ (check LAN2/LAN3/LAN4 cable & static IP 192.168.1.100/24)")
+
+
+# Field names of the stock ZTE login form (home/httpd/login_t.gch in the stock
+# rootfs). Any of them in the page at / means the stock firmware is running.
+STOCK_LOGIN_MARKERS = (b"Frm_Username", b"Frm_Logintoken", b"Frm_Password")
+
+
+def http_get_page(host: str, path: str = "/", timeout: float = 5.0, bind_ip: str = "", max_bytes: int = 262144):
+    """GET a page over a raw socket (no system proxy). Returns (status, headers, body),
+    or None if nothing accepts the TCP connection. A read timeout ends the body
+    instead of failing, so a server that ignores 'Connection: close' still counts.
+    Follows one redirect on the same host."""
+    for _ in range(2):
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        s.settimeout(min(timeout, 5.0))
+        try:
+            if bind_ip:
+                s.bind((bind_ip, 0))
+            s.connect((host, 80))
+        except OSError:
+            s.close()
+            return None
+        chunks = []
+        try:
+            s.settimeout(timeout)
+            s.sendall(f"GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode("ascii"))
+            got = 0
+            while got < max_bytes:
+                try:
+                    b = s.recv(65536)
+                except (socket.timeout, ConnectionResetError):
+                    break
+                if not b:
+                    break
+                chunks.append(b)
+                got += len(b)
+        except OSError:
+            pass
+        finally:
+            s.close()
+
+        resp = b"".join(chunks)
+        sep = resp.find(b"\r\n\r\n")
+        if sep == -1:
+            return 0, {}, resp
+        lines = resp[:sep].decode("iso-8859-1", errors="replace").split("\r\n")
+        parts = lines[0].split(" ", 2) if lines else []
+        status = int(parts[1]) if len(parts) >= 2 and parts[1].isdigit() else 0
+        headers = {}
+        for ln in lines[1:]:
+            if ":" in ln:
+                k, v = ln.split(":", 1)
+                headers[k.strip().lower()] = v.strip()
+        body = resp[sep + 4 :]
+        loc = headers.get("location", "")
+        if status in (301, 302, 303, 307, 308) and loc:
+            m = re.match(r"^https?://([^/:]+)(?::80)?(/.*)?$", loc)
+            if m and m.group(1) == host:
+                path = m.group(2) or "/"
+                continue
+            if loc.startswith("/"):
+                path = loc
+                continue
+        return status, headers, body
+    return status, headers, body
+
+
+def classify_web_page(page) -> str:
+    """'none' (no TCP), 'stock', 'bootweb', 'zwrt' or 'unknown'."""
+    if page is None:
+        return "none"
+    _, _, body = page
+    if any(m in body for m in STOCK_LOGIN_MARKERS):
+        return "stock"
+    if b"BootWeb" in body:
+        return "bootweb"
+    if b"luci" in body.lower():
+        return "zwrt"
+    return "unknown"
+
+
+def diagnose_bootweb_timeout(host: str, bind_ip: str = "", wait: float = 120.0):
+    """Called after BootWeb did not answer following an install + reboot.
+    Keeps polling for a while; returns the /api/info dict if BootWeb shows up
+    late, otherwise prints what was found and returns the page class."""
+    print("\n[!] 等待 BootWeb 超时。可能是以下两种情况之一：")
+    print("    A. BootWeb 已经启动，但网口初始化失败，卡在恢复台里（电脑连不上，只能断电恢复）；")
+    print("    B. BootWeb 没有执行（或执行后立即返回），U-Boot 回落到原厂启动链，原厂系统正在启动。")
+    print(f"[*] 先不要断电。继续探测 {host} 最多 {int(wait)} 秒，判断是哪一种...")
+    deadline = time.time() + wait
+    last_class, last_page = "none", None
+    while time.time() < deadline:
+        info = probe_bootweb_info(host, bind_ip=bind_ip, timeout=2.0)
+        if info is not None:
+            print(f"[+] BootWeb 现在上线了（比预期慢）：model={info.get('model')} version={info.get('version')}")
+            return info
+        page = http_get_page(host, "/", timeout=5.0, bind_ip=bind_ip)
+        cls = classify_web_page(page)
+        if cls == "stock":
+            print("\n[结论] BootWeb 没接管，原厂已启动。")
+            print(f"       http://{host}/ 返回的是原厂登录页：U-Boot 执行 BootWeb 失败后回落到了原厂系统（情况 B）。")
+            print("       原厂系统完好（kernel1 只读保留），断电重启也会回到原厂。")
+            print("       请不要反复重试 [1]/[2]。请先把本窗口输出（先打码序列号、MAC、Telnet 账号）")
+            print("       和上面打印的 BOOT 版本反馈到 issue。")
+            print("       注意：这台机器现在装着 BootWeb，「已装 BootWeb 的机器再走模式 [3]」还没有实测过。")
+            return cls
+        if cls == "bootweb":
+            print(f"\n[结论] http://{host}/ 返回的是 BootWeb 页面，但 /api/info 接口没有正常应答（情况 A 的变体）。")
+            print("       BootWeb 已经接管；请用浏览器打开该地址看看能否操作，并把结果反馈到 issue。")
+            return cls
+        if cls == "zwrt":
+            print(f"\n[结论] http://{host}/ 是 ZWRT/OpenWrt 页面，设备已启动到 ZWRT，不是 BootWeb。")
+            return cls
+        if cls != "none":
+            last_class, last_page = cls, page
+        time.sleep(3.0)
+
+    if last_class != "none":
+        status, _, body = last_page
+        print(f"\n[结论] {host}:80 有响应但无法识别（HTTP {status}），既不是 BootWeb 接口，也不是原厂登录页。")
+        print(f"       页面开头: {body[:200]!r}")
+        print(f"       请用浏览器打开 http://{host}/ 看看是什么页面，并把结果反馈到 issue。")
+    else:
+        print(f"\n[结论] {int(wait)} 秒内 {host}:80 始终无法连接。")
+        print("       可能是情况 A（BootWeb 起来了但网口没起来），也可能只是网线/网口/网卡设置问题，脚本无法区分。")
+        print("       请先不要断电，检查并记录：")
+        print("        1. 网线是否插在 LAN2/LAN3/LAN4（不要插 2.5G 口），电脑网卡是否仍是 192.168.1.100/24；")
+        print(f"        2. 运行 ping -n 10 {host} 和 arp -a，保存结果；")
+        print("        3. 面板上哪些灯常亮、哪些在闪；")
+        print("       然后断电重启，记录重启后是否回到原厂，再把以上信息反馈到 issue。")
+    return last_class
+
+
+def wait_for_bootweb_after_install(host: str, timeout: float = 75.0, bind_ip: str = "") -> dict:
+    try:
+        return wait_for_bootweb(host, timeout=timeout, bind_ip=bind_ip)
+    except BootWebTimeout:
+        res = diagnose_bootweb_timeout(host, bind_ip=bind_ip)
+        if isinstance(res, dict):
+            return res
+        raise BootWebTimeout(f"BootWeb did not come up at http://{host}/ (diagnosis: {res})")
+
+
+# BOOT (U-Boot) versions whose bootcmd handling ('mtd read spi-nand0 ...', used by
+# both zx_bootweb_ctl and the legacy flow) has been checked on real units.
+VERIFIED_BOOT_VERSIONS = {"V3.0.6P1N6"}
+BOOT_VERSION_RE = re.compile(rb"V\d+\.\d+\.\d+P\d+N\d+")
+
+
+def read_boot_version(mtd1_bytes: bytes) -> tuple[str | None, str | None]:
+    """Return (version, build) from a mtd1 (u-boot) dump. Prefers the
+    'versioninfo=U-Boot <ver> <yyyymmddhhmmss>' env entry, falls back to the
+    tag in the U-Boot image followed by its 'YYYY-MM-DD HH:MM:SS' stamp."""
+    m = re.search(rb"versioninfo=U-Boot (V\d+\.\d+\.\d+P\d+N\d+) (\d{14})", mtd1_bytes)
+    if m:
+        d = m.group(2).decode()
+        return m.group(1).decode(), f"{d[0:4]}-{d[4:6]}-{d[6:8]} {d[8:10]}:{d[10:12]}:{d[12:14]}"
+    m = BOOT_VERSION_RE.search(mtd1_bytes[:ENV_OFFSET])
+    if not m:
+        return None, None
+    stamp = re.match(rb"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", mtd1_bytes[m.start() + 0x10 : m.start() + 0x23])
+    return m.group().decode(), (stamp.group().decode() if stamp else None)
+
+
+def find_new_backup_dir(out_root: Path, since: float) -> Path | None:
+    """Newest backup directory under out_root that holds mtd1_u-boot.bin and was
+    written at or after 'since' (other folders in backups/ are ignored)."""
+    if not out_root.is_dir():
+        return None
+    found = []
+    for d in out_root.iterdir():
+        f = d / "mtd1_u-boot.bin"
+        if d.is_dir() and f.is_file() and f.stat().st_mtime >= since - 2:
+            found.append((f.stat().st_mtime, d))
+    return max(found)[1] if found else None
+
+
+def confirm_boot_version(backup_dir: Path | None, allow_unverified: bool = False, legacy: bool = False) -> None:
+    """Print the BOOT version from the mtd1 backup; ask for a typed 'yes' when it
+    is not in VERIFIED_BOOT_VERSIONS or cannot be read. EOF aborts."""
+    version = build = None
+    if backup_dir is not None and (backup_dir / "mtd1_u-boot.bin").is_file():
+        version, build = read_boot_version((backup_dir / "mtd1_u-boot.bin").read_bytes())
+    if version:
+        print(f"[+] BOOT 版本（来自 mtd1 备份）: {version}" + (f"  构建时间 {build}" if build else ""))
+    else:
+        print("[!] 没能读到 BOOT 版本（没有可用的 mtd1_u-boot.bin 备份，或备份里找不到版本串）。")
+    if version in VERIFIED_BOOT_VERSIONS:
+        return
+    print(f"[!] 这个 BOOT 版本还没验证过（已验证: {', '.join(sorted(VERIFIED_BOOT_VERSIONS))}）。")
+    print("    刷机会把 U-Boot 启动命令改成 'mtd read spi-nand0 ...'，只在已验证的 BOOT 上实测过。")
+    if legacy:
+        print("    模式 [3] 会同时改写 mtdparts；如果这个 BOOT 不支持该命令，结果未知，可能需要 TTL 才能救回。")
+    else:
+        print("    BootWeb 启动链最后会执行 bootcmd_orig；如果这个 BOOT 不支持该命令，按设计会回落到原厂系统（未实测）。")
+    if allow_unverified:
+        print("[!] 已指定 --allow-unverified-boot，继续。")
+        return
+    print("    确认继续请输入 yes 并回车（其他输入取消）: ", end="", flush=True)
+    try:
+        ans = input().strip().lower()
+    except EOFError:
+        ans = ""
+    if ans != "yes":
+        raise UserAbort("BOOT 版本未验证，已取消（尚未写入闪存）。")
 
 
 def backup_via_bootweb_http(host: str, info: dict, out_root: Path, bind_ip: str = "") -> Path:
@@ -385,7 +598,7 @@ def install_bootweb_over_telnet(
 
 
 def flash_zwrt_via_bootweb(ip: str, sysupgrade_path: Path, bind_ip: str = "", force_rebuild_ubi: bool = False) -> None:
-    info = wait_for_bootweb(ip, timeout=75.0, bind_ip=bind_ip)
+    info = wait_for_bootweb_after_install(ip, timeout=75.0, bind_ip=bind_ip)
     model = str(info.get("model", ""))
     if "7615AV5" not in model.upper():
         raise RuntimeError(f"BootWeb reported unexpected device model '{model}' (expected G7615AV5)! Aborting.")
@@ -402,7 +615,10 @@ def flash_zwrt_via_bootweb(ip: str, sysupgrade_path: Path, bind_ip: str = "", fo
         print(f"    BootWeb: {j.get('msg', txt)}")
         if not j.get("ok"):
             raise RuntimeError(f"BootWeb UBI rebuild failed: {j}")
-        info = wait_for_bootweb(ip, timeout=15.0, bind_ip=bind_ip)
+        try:
+            info = wait_for_bootweb(ip, timeout=15.0, bind_ip=bind_ip)
+        except BootWebTimeout:
+            raise RuntimeError("BootWeb stopped answering right after /api/rebuild_ubi!") from None
         if not info.get("ubi_ready"):
             raise RuntimeError("BootWeb still reports ubi_ready=false after /api/rebuild_ubi!")
     else:
@@ -456,6 +672,7 @@ def run_legacy_initramfs_flow(
 
         if not args.backup_dir:
             print("\n=== [Stage 0] Running mandatory full MTD backup first ===")
+            backup_started = time.time()
             subprocess.run(
                 [
                     sys.executable,
@@ -468,15 +685,16 @@ def run_legacy_initramfs_flow(
                 ],
                 check=True,
             )
-            backups_root = Path(args.out_root)
-            dirs = sorted([d for d in backups_root.iterdir() if d.is_dir()], key=lambda p: p.stat().st_mtime)
-            backup_dir = dirs[-1]
+            backup_dir = find_new_backup_dir(Path(args.out_root), backup_started)
+            if backup_dir is None:
+                raise FileNotFoundError(f"Backup finished but no new backup with mtd1_u-boot.bin found in {args.out_root}")
         else:
             backup_dir = Path(args.backup_dir)
 
         uboot_backup = backup_dir / "mtd1_u-boot.bin"
         if not uboot_backup.is_file():
             raise FileNotFoundError(f"Missing {uboot_backup}; refusing to flash without verified u-boot backup!")
+        confirm_boot_version(backup_dir, allow_unverified=args.allow_unverified_boot, legacy=True)
 
         orig_env = uboot_backup.read_bytes()[ENV_OFFSET : ENV_OFFSET + ENV_SIZE]
         work_dir = backup_dir / "flash_staging"
@@ -745,6 +963,11 @@ def main():
     parser.add_argument("--legacy-initramfs", action="store_true", help="Use legacy 2-stage initramfs -> 217 MiB UBI flow instead of BootWeb")
     parser.add_argument("--stage2-only", action="store_true", help="Skip Stage 0/1 (device already booted into BootWeb or ZWRT initramfs)")
     parser.add_argument("--menu", action="store_true", help="Show interactive Chinese checklist & mode selection")
+    parser.add_argument(
+        "--allow-unverified-boot",
+        action="store_true",
+        help="Do not ask for confirmation when the BOOT (U-Boot) version in the mtd1 backup is not a verified one",
+    )
     args = parser.parse_args()
 
     bootweb_only = args.bootweb_only
@@ -806,8 +1029,10 @@ def main():
                 Path(args.zteonu), args.ip, args.http_port, args.web_user, args.web_pass
             )
 
+        backup_dir = Path(args.backup_dir) if args.backup_dir else None
         if not args.backup_dir and not args.skip_backup:
             print("\n=== [Stage 0] Running mandatory full MTD backup first ===")
+            backup_started = time.time()
             subprocess.run(
                 [
                     sys.executable,
@@ -820,7 +1045,9 @@ def main():
                 ],
                 check=True,
             )
+            backup_dir = find_new_backup_dir(Path(args.out_root), backup_started)
 
+        confirm_boot_version(backup_dir, allow_unverified=args.allow_unverified_boot)
         install_bootweb_over_telnet(
             args.ip,
             t_user,
@@ -833,7 +1060,7 @@ def main():
         time.sleep(10.0)
 
     if bootweb_only:
-        wait_for_bootweb(args.ip, timeout=75.0, bind_ip=local_ip)
+        wait_for_bootweb_after_install(args.ip, timeout=75.0, bind_ip=local_ip)
         url = f"http://{args.ip}/"
         print(f"\n[SUCCESS] ZTE BootWeb recovery console is ready at: {url}")
         if sysupgrade_path:
@@ -862,12 +1089,18 @@ def main():
 
 
 if __name__ == "__main__":
-    if "--menu" not in sys.argv[1:]:
+    menu = "--menu" in sys.argv[1:]
+    try:
         main()
-    else:
-        try:
-            main()
-        except (Exception, KeyboardInterrupt):
-            traceback.print_exc()
-            print("\n[错误] 流程未完成，请检查上方报错信息。")
-            sys.exit(1)
+    except BootWebTimeout:
+        print("\n[错误] 流程未完成：BootWeb 没有上线，诊断结果见上方。")
+        sys.exit(1)
+    except UserAbort as e:
+        print(f"\n[已取消] {e}")
+        sys.exit(1)
+    except (Exception, KeyboardInterrupt):
+        if not menu:
+            raise
+        traceback.print_exc()
+        print("\n[错误] 流程未完成，请检查上方报错信息。")
+        sys.exit(1)
