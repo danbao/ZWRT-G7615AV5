@@ -166,11 +166,11 @@ zte-boot bootweb && reboot
 | 功能 | 本项目 `ZWRT-Mod` / `ZWRT-G7615AV5` | 上游现状 |
 | :--- | :--- | :--- |
 | **FTTR 误码自动重锁** | `zte-fttrd` 持续监控上行误码，异常时自动重锁 | 已合入（[#327](https://github.com/fxfall/ZWRT/pull/327) 改写为 `60bf50b6cf`） |
-| **从光猫光纤自动入网** | `zte-pond` 热插拔通知 `zmesh-agent`，自动加入 `br-lan` 和 Mesh；可在 LuCI 解绑和恢复 | 上游的 `zmesh-agent` 已有自动入网。我们补充的部分已提交，还没有合入：[#418](https://github.com/fxfall/ZWRT/pull/418)（更换主光猫后重新搜索）、[#419](https://github.com/fxfall/ZWRT/pull/419)（关闭 Mesh 后从光猫的行为）、[#422](https://github.com/fxfall/ZWRT/pull/422)（上线 / 掉线事件） |
-| **NPU 硬件转发** | 从光猫光口二层桥；主光猫光口上行的二层和 NAT 转发；组播复制到 `fttr0` 和 2.5G `lan1` | 二层桥（[#331](https://github.com/fxfall/ZWRT/pull/331)）、组播复制（[#333](https://github.com/fxfall/ZWRT/pull/333)）、2.5G 上联限速（`d61c1b5ac0`）已合入；单播只发给对应从光猫（[#424](https://github.com/fxfall/ZWRT/pull/424)）、主光猫上行（[#425](https://github.com/fxfall/ZWRT/pull/425)）已提交，还没有合入 |
-| **原厂中兴从光猫（如 G1615）** | 零接触入网、Mesh 同步；在「Mesh 组网 → 原厂从光猫」查看状态和客户端 | 注册、状态查询和管理上游还没有；ACD 查询应答已提交（[#426](https://github.com/fxfall/ZWRT/pull/426)，要等 [#417](https://github.com/fxfall/ZWRT/pull/417)），还没有合入 |
+| **从光猫光纤自动入网** | `zte-pond` 热插拔通知 `zmesh-agent`，自动加入 `br-lan` 和 Mesh；可在 LuCI 解绑和恢复 | 上游的 `zmesh-agent` 已有自动入网。我们补充的这几部分已合入：[#418](https://github.com/fxfall/ZWRT/pull/418)（更换主光猫后重新搜索）、[#419](https://github.com/fxfall/ZWRT/pull/419)（关闭 Mesh 后从光猫的行为）、[#422](https://github.com/fxfall/ZWRT/pull/422)（上线 / 掉线事件） |
+| **NPU 硬件转发** | 从光猫光口二层桥；主光猫光口上行的二层和 NAT 转发；组播复制到 `fttr0` 和 2.5G `lan1` | 二层桥（[#331](https://github.com/fxfall/ZWRT/pull/331)）、组播复制（[#333](https://github.com/fxfall/ZWRT/pull/333)）、2.5G 上联限速（`d61c1b5ac0`）已合入；FTTR 单播硬件表项的写法（[#424](https://github.com/fxfall/ZWRT/pull/424)）也已合入。主光猫上行（[#425](https://github.com/fxfall/ZWRT/pull/425)）已提交，还没有合入 |
+| **原厂中兴从光猫（如 G1615）** | 零接触入网、Mesh 同步；在「Mesh 组网 → 原厂从光猫」查看状态和客户端 | 注册、状态查询和管理上游还没有；ACD 查询应答已合入（[#426](https://github.com/fxfall/ZWRT/pull/426)） |
 | **从光猫 LOID 认证** | `zte-fttrd` 可选按 LOID 准入 | 已提交（[#423](https://github.com/fxfall/ZWRT/pull/423)），还没有合入 |
-| **响应 OLT 的重启命令** | 应答后重新注册一次光口，不再等 OLT 超时踢下线 | 已提交（[#427](https://github.com/fxfall/ZWRT/pull/427)），还没有合入 |
+| **响应 OLT 的重启命令** | 应答后重新注册一次光口，不再等 OLT 超时踢下线 | GPON / XG-PON 部分已合入（[#427](https://github.com/fxfall/ZWRT/pull/427)） |
 | **漫游时保持 Wi-Fi 硬件转发** | 单个终端漫游不再重建全部转发表 | 已合入（[#330](https://github.com/fxfall/ZWRT/pull/330)） |
 | **YHTC 光猫的光功率修正** | 纠正以 dBuW 上报的收发光功率 | 已合入（[#390](https://github.com/fxfall/ZWRT/pull/390)） |
 | **双 BoB 机型的 GPON 接收** | GPON 模式也做 APD 升压极性探测 | 已合入（[#329](https://github.com/fxfall/ZWRT/pull/329)，见 [#4](https://github.com/vhu231/ZWRT-G7615AV5/issues/4)） |
@@ -219,14 +219,15 @@ zte-boot bootweb && reboot
 
 当前版本 `@NEWTAG@`：@TESTED@
 
-**截至 `v2026.12.22-9b4cc0b9ba` 还没有实测**（之后测过的见上面“当前版本”）：光口 WAN 接运营商 OLT、不保留配置升级后的首次开机和自动入网、隔离 SSID（`isolate 1`）下客户端不能互通、Mesh 关着的主光猫升级后管理原厂从光猫、组播硬件转发和运营商 IPTV（有 PON 口的网桥默认打开 IGMP / MLD snooping）、网线接入的 Lite、更换主光猫、换成 `zmesh` 之后的级联、2.5G 口接千兆设备时的速度、BootWeb 布局。
+**截至 `v2026.12.22-9b4cc0b9ba` 还没有实测**（之后测过的见上面“当前版本”）：光口 WAN 接运营商 OLT、不保留配置升级后的首次开机和自动入网、Mesh 关着的主光猫升级后管理原厂从光猫、组播硬件转发和运营商 IPTV（有 PON 口的网桥默认打开 IGMP / MLD snooping）、网线接入的 Lite、更换主光猫、换成 `zmesh` 之后的级联、2.5G 口接千兆设备时的速度、BootWeb 布局。
 
 ### 7. 当前版本已知问题
 - **客户端扫描 Wi-Fi 时会丢一部分 UDP 包**：连从光猫的手机收 20 Mbit/s 的 UDP 流、期间扫描一次，丢 4.1–4.5%。省电缓冲和原厂一样是每个终端 128 包；台架上改成 512 后两轮测试都没有丢包，命令见 Release 说明。
 - **关闭 Wi-Fi 硬件转发（WOE）的设置，升级后要重新做一次**：它写在 `/etc/modules.d/mt7915e`，这个文件不在保留配置的范围内（从升级脚本看出来的，没有实测），升级后 WOE 会恢复为开启。重新关闭后要重启才生效。
 - **双频合一默认关闭**：打开后同一设备在 2.4G / 5G 之间的 802.11r 切换没有在新版上重新压测。
 - **2.5G 口（`lan1`）**：旧版接纯千兆设备约 10 秒后掉到 100M 的问题，修复（[#376](https://github.com/fxfall/ZWRT/pull/376)）从 `v2026.12.22` 起已包含，但千兆速率下的测速还没有做。FTTR 开启且该口协商在 10M / 100M 时不做上联限速，大流量下可能有少量重传。
-- **主光猫光口上行的硬件转发**：@CONFIRM@ 打开客户端隔离后，上行改走 CPU；打开了却走不了硬件时，FTTR 页会显示原因。
+- **隔离 SSID 在 `v2026.12.22-9b4cc0b9ba` 及更早的版本里不可靠**：设了 `isolate 1` 的 SSID 在重载 Wi-Fi 后，同一 SSID 的客户端可能仍能经硬件互通（在本机上测到；ARP 仍被挡住，要先知道对方的 MAC，但不能因此当作隔离有效）。之后的版本已改（ZWRT-Mod 补丁 797-30），结果见上面“当前版本”。`isolate 1` 只管同一个 SSID，2.4G 和 5G 之间、和从光猫上的客户端之间仍能互通。
+- **主光猫光口上行的硬件转发**：打开从光猫之间的客户端隔离（驱动接口 `fttr_client_isolate`，默认关）后，上行仍走硬件；NPU 指令装不上时才改走 CPU，隔离照样有效（按代码，没有专项测过）。硬件转发打开了却走不了时，FTTR 页会显示原因。
 - 开机或恢复出厂后首次上线的十几秒内，主光猫可能因误码重启激光 1–2 次（`relocks`），之后稳定。主光猫空闲时偶尔增加个别 BIP 误码，原厂固件也是这样。
 - `zte-fttrd` 一小时内崩溃超过 5 次时不会再被拉起，激光保持关闭，需要 `/etc/init.d/zte-fttrd restart` 或重启主光猫。
 
