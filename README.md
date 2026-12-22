@@ -2,7 +2,7 @@
 
 基于 [fxfall/ZWRT](https://github.com/fxfall/ZWRT)（ImmortalWrt `25.12-SNAPSHOT` + **Linux 7.3** + **ZFP V4.0 全栈硬件加速**），面向 **中国移动 ZTE ZXHN G7615AV5（FTTR 主网关，vid=104，256 MiB SPI-NAND）** 打造的**免拆机纯 Telnet 自动化全分区备份与刷机套件**（另附实验性的 `ZTE-BootWeb` 网页版 U-Boot 恢复台），统一内置 **高大全版（Full，无 iStore）** 预编译固件与全套免拆工具。
 
-> 📦 **固件更新位置**：新固件在 **[ZWRT-Mod 的 Releases](https://github.com/vhu231/ZWRT-Mod/releases)** 发布，并同步到本仓库的 [Releases](https://github.com/vhu231/ZWRT-G7615AV5/releases) 和 [`firmware/`](firmware) 目录，两边是同一份文件。`firmware/` 里现在是 [`v2026.12.23-facb2be91b`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.23-facb2be91b)，更新内容、升级步骤和实测结果都写在它的 Release 说明里。
+> 📦 **固件更新位置**：新固件在 **[ZWRT-Mod 的 Releases](https://github.com/vhu231/ZWRT-Mod/releases)** 发布，并同步到本仓库的 [Releases](https://github.com/vhu231/ZWRT-G7615AV5/releases) 和 [`firmware/`](firmware) 目录，两边是同一份文件。`firmware/` 里现在是 [`v2026.12.23-facb2be91b`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.23-facb2be91b)，更新内容、升级步骤和实测结果都写在[更新日志](changelog/v2026.12.23-facb2be91b.md)里，所有版本的日志在 [`changelog/`](changelog)。
 >
 > **已经在用 ZWRT 的机器升级**：先升级全部 Lite 从光猫，最后升级主光猫。**建议不保留配置**，从 `v2026.12.21-86eb748cca` 或更早的版本升级时尤其如此（Mesh 从 `zte-meshd` 换成了 `zmesh`）。升级前先备份配置，并记下 PON 的 SN / LOID / 密码、宽带账号和 Wi-Fi 设置；PON 发光总开关默认是**开**，所以升级后先拔着光纤，填好 SN 和 PON 模式再插上。
 
@@ -159,7 +159,7 @@ zte-boot bootweb && reboot
 两台直接用短光纤对接时光太强：实测从光猫收光约 `-6 dBm`，超过 GPON B+ 的过载上限 `-8 dBm`。建议每跳主从之间总衰减 **13～15 dB**（1:8 分光器，或加 10 dB 固定衰减器，使收光落在 `-13 ~ -20 dBm` 最佳区间）。从光猫的收发光可在主光猫 Mesh 拓扑 / 节点卡片、FTTR 概览页与 `ubus call zte.fttr status` 中查看（已自动隐藏无效的 `-40 dBm` 占位值），偏强或弱光时给出分级提示。
 
 ### 3. ZWRT-Mod 与上游 `fxfall/ZWRT` 的区别及上游 PR 进度
-本仓库当前固件 `v2026.12.23-facb2be91b` 由 **[vhu231/ZWRT-Mod](https://github.com/vhu231/ZWRT-Mod)** 编译，标签末尾的 10 位哈希就是所用的提交；它合入到哪个上游提交，见 Release 说明。
+本仓库当前固件 `v2026.12.23-facb2be91b` 由 **[vhu231/ZWRT-Mod](https://github.com/vhu231/ZWRT-Mod)** 编译，标签末尾的 10 位哈希就是所用的提交；它合入到哪个上游提交，见[更新日志](changelog/v2026.12.23-facb2be91b.md)。
 
 我们的改动按主题拆成 PR 提给上游，部分由上游维护者改写成自己的提交合入，原 PR 因此显示为“已关闭”而不是“已合并”。下表是 2026-12-22 的情况，之后的进度见[我们提交的 PR](https://github.com/fxfall/ZWRT/pulls?q=author%3Avhu231)：
 
@@ -217,12 +217,12 @@ zte-boot bootweb && reboot
 | 原厂 G1615：注册、状态和客户端查询、ACD 查询应答 | 通过 |
 | 解绑、恢复自动接入、从光猫重启后恢复 802.11r（G100P 台架） | 通过 |
 
-当前版本 `v2026.12.23-facb2be91b`：2026-12-23 在台架上验收，主光猫 G7615AV5 Full，带 G7615AV5 Lite 和原厂 G1615，全部走硬件转发。主要结果：从光猫上行 917–927、下行 941 Mbit/s；PPPoE 下行 936、上行 771 Mbit/s；主光猫 5G 手机下行 826、上行 652 Mbit/s；手机在三台之间漫游，每次中断 3.1–3.7 秒；重启主光猫和开关 FTTR 后，两台从光猫都自动恢复；自检没有失败项。Lite 不保留配置升级后自动入网在 G100P 台架上通过。Full 不保留配置的首次开机没有在本机上测。完整结果和已知风险见 [Release 说明](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.23-facb2be91b)。
+当前版本 `v2026.12.23-facb2be91b`：2026-12-23 在台架上验收，主光猫 G7615AV5 Full，带 G7615AV5 Lite 和原厂 G1615，全部走硬件转发。主要结果：从光猫上行 917–927、下行 941 Mbit/s；PPPoE 下行 936、上行 771 Mbit/s；主光猫 5G 手机下行 826、上行 652 Mbit/s；手机在三台之间漫游，每次中断 3.1–3.7 秒；重启主光猫和开关 FTTR 后，两台从光猫都自动恢复；自检没有失败项。Lite 不保留配置升级后自动入网在 G100P 台架上通过。Full 不保留配置的首次开机没有在本机上测。完整结果和已知风险见[更新日志](changelog/v2026.12.23-facb2be91b.md)。
 
 **截至 `v2026.12.22-9b4cc0b9ba` 还没有实测**（之后测过的见上面“当前版本”）：光口 WAN 接运营商 OLT、不保留配置升级后的首次开机和自动入网、Mesh 关着的主光猫升级后管理原厂从光猫、组播硬件转发和运营商 IPTV（有 PON 口的网桥默认打开 IGMP / MLD snooping）、网线接入的 Lite、更换主光猫、换成 `zmesh` 之后的级联、2.5G 口接千兆设备时的速度、BootWeb 布局。
 
 ### 7. 当前版本已知问题
-- **客户端扫描 Wi-Fi 时会丢一部分 UDP 包**：连从光猫的手机收 20 Mbit/s 的 UDP 流、期间扫描一次，丢 4.1–4.5%。省电缓冲和原厂一样是每个终端 128 包；台架上改成 512 后两轮测试都没有丢包，命令见 Release 说明。
+- **客户端扫描 Wi-Fi 时会丢一部分 UDP 包**：连从光猫的手机收 20 Mbit/s 的 UDP 流、期间扫描一次，丢 4.1–4.5%。省电缓冲和原厂一样是每个终端 128 包；台架上改成 512 后两轮测试都没有丢包，命令见[更新日志](changelog/v2026.12.23-facb2be91b.md)。
 - **关闭 Wi-Fi 硬件转发（WOE）的设置，升级后要重新做一次**：它写在 `/etc/modules.d/mt7915e`，这个文件不在保留配置的范围内（从升级脚本看出来的，没有实测），升级后 WOE 会恢复为开启。重新关闭后要重启才生效。
 - **双频合一默认关闭**：打开后同一设备在 2.4G / 5G 之间的 802.11r 切换没有在新版上重新压测。
 - **2.5G 口（`lan1`）**：旧版接纯千兆设备约 10 秒后掉到 100M 的问题，修复（[#376](https://github.com/fxfall/ZWRT/pull/376)）从 `v2026.12.22` 起已包含，但千兆速率下的测速还没有做。FTTR 开启且该口协商在 10M / 100M 时不做上联限速，大流量下可能有少量重传。
