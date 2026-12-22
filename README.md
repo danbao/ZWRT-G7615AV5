@@ -1,8 +1,10 @@
 # ZWRT-G7615AV5 — ZTE ZXHN G7615AV5 免拆一键备份、ZTE-BootWeb 恢复台与 ZWRT 刷机工具包
 
-基于 [fxfall/ZWRT](https://github.com/fxfall/ZWRT)（ImmortalWrt `25.12-SNAPSHOT` + **Linux 7.3.9** + **ZFP V4.0 全栈硬件加速**），面向 **中国移动 ZTE ZXHN G7615AV5（FTTR 主网关，vid=104，256 MiB SPI-NAND）** 打造的**免拆机纯 Telnet 自动化全分区备份与刷机套件**（另附实验性的 `ZTE-BootWeb` 网页版 U-Boot 恢复台），统一内置 **高大全版（Full，无 iStore）** 预编译固件与全套免拆工具。
+基于 [fxfall/ZWRT](https://github.com/fxfall/ZWRT)（ImmortalWrt `25.12-SNAPSHOT` + **Linux 7.3** + **ZFP V4.0 全栈硬件加速**），面向 **中国移动 ZTE ZXHN G7615AV5（FTTR 主网关，vid=104，256 MiB SPI-NAND）** 打造的**免拆机纯 Telnet 自动化全分区备份与刷机套件**（另附实验性的 `ZTE-BootWeb` 网页版 U-Boot 恢复台），统一内置 **高大全版（Full，无 iStore）** 预编译固件与全套免拆工具。
 
-> 📦 **固件更新位置**：今后的新固件在 **[ZWRT-Mod 的 Releases](https://github.com/vhu231/ZWRT-Mod/releases)** 发布，并同步到本仓库的 [Releases](https://github.com/vhu231/ZWRT-G7615AV5/releases) 和 [`firmware/`](firmware) 目录。ZWRT-Mod 里还没有 G7615AV5 的固件时，请继续使用本仓库的最新版本。
+> 📦 **固件更新位置**：新固件在 **[ZWRT-Mod 的 Releases](https://github.com/vhu231/ZWRT-Mod/releases)** 发布，并同步到本仓库的 [Releases](https://github.com/vhu231/ZWRT-G7615AV5/releases) 和 [`firmware/`](firmware) 目录，两边是同一份文件。`firmware/` 里现在是 [`@NEWTAG@`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/@NEWTAG@)，更新内容、升级步骤和实测结果都写在它的 Release 说明里。
+>
+> **已经在用 ZWRT 的机器升级**：先升级全部 Lite 从光猫，最后升级主光猫；从 `v2026.12.21-86eb748cca` 或更早的版本升级时，建议不保留配置（Mesh 从 `zte-meshd` 换成了 `zmesh`）。
 
 > ⚠️ **仅限 ZTE ZXHN G7615AV5（`vid=104`，原厂 `kernel1/2` 各 48 MiB）使用！严禁跨机型刷写！**
 
@@ -14,10 +16,10 @@
 
 | 版本 | 适用场景 | 压缩参数 | 核心特性与内置软件 |
 | :--- | :--- | :--- | :--- |
-| **高大全版 (`Full`)** | 一步到位日常主力（纯净无 iStore） | SquashFS XZ<br>**`1 MiB` 块大小** | 完整 ZWRT ZFP V4.0 硬件加速 + 原生 MT7916 Wi-Fi 6 & WOE + Combo PON + 1G2.5G FTTR (`zte-fttrd`) + EasyMesh (`zte-meshd`) + `Design` / `Argon` / `WinBox`（内置不设为默认，含 ZWRT & LEDE 原生桌面适配插件）多主题 + 内置 **`zte-boot`（BootWeb 引导切换工具）** + `luci-app-zte-iptv` + `luci-app-prism`（NPU 直通双核分流）+ `luci-app-flowproxy` + `luci-app-fwupdate` + `Diskman` + `Samba4` + `CIFS` + `VSFTPD` + `FileTransfer` + `TTYD` + `DDNS` + `UPnP` + `WOL` + `usteer` 漫游 + `一键释放内存 (ramfree)` + `Vlmcsd KMS` + `OpenVPN Server`（首启零阻塞 + `kmod-npu-tun` 硬件加速）+ `luci-app-zte-audit` NPU 行为审计 + `luci-app-lumen` 轻量网关 + 双 USB 存储（ext4/exFAT/NTFS3/FAT，`automount` + `autosamba`）+ **ZRAM `lzo-rle` 内存压缩** + **`br-lan` 组播 SSDP/WSD/mDNS `raw_prerouting NOTRACK` 免连接跟踪优化** + `bash`/`unzip`/`coreutils-timeout`/`ss`/`htop`/`iperf3`/`curl`/`nano` |
-| **Lite 版 (`Lite`)** | FTTR 从光猫 | 同上 | ZWRT 默认软件集（硬件加速、Wi-Fi 6、PON、`zte-fttrd`、`zte-meshd`、LuCI）+ `TTYD` + `usteer` + `iperf3` / `htop` / `curl` + ZRAM；不含存储、共享、VPN 等应用 |
+| **高大全版 (`Full`)** | 一步到位日常主力（纯净无 iStore） | SquashFS XZ<br>**`1 MiB` 块大小** | 完整 ZWRT ZFP V4.0 硬件加速 + 原生 MT7916 Wi-Fi 6 & WOE + Combo PON + 1G2.5G FTTR (`zte-fttrd`) + Mesh 组网 (`zmesh`) + `Design` / `Argon` / `WinBox`（内置不设为默认，含 ZWRT & LEDE 原生桌面适配插件）多主题 + 内置 **`zte-boot`（BootWeb 引导切换工具）** + `luci-app-zte-iptv` + `luci-app-prism`（NPU 直通双核分流）+ `luci-app-flowproxy` + `luci-app-fwupdate` + `Diskman` + `Samba4` + `CIFS` + `VSFTPD` + `FileTransfer` + `TTYD` + `DDNS` + `UPnP` + `WOL` + `usteer` 漫游 + `一键释放内存 (ramfree)` + `Vlmcsd KMS` + `OpenVPN Server`（首启零阻塞 + `kmod-npu-tun` 硬件加速）+ `luci-app-zte-audit` NPU 行为审计 + `luci-app-lumen` 轻量网关 + 双 USB 存储（ext4/exFAT/NTFS3/FAT，`automount` + `autosamba`）+ **ZRAM `lzo-rle` 内存压缩** + **`br-lan` 组播 SSDP/WSD/mDNS `raw_prerouting NOTRACK` 免连接跟踪优化** + `bash`/`unzip`/`coreutils-timeout`/`ss`/`htop`/`iperf3`/`curl`/`nano` |
+| **Lite 版 (`Lite`)** | FTTR 从光猫 | 同上 | ZWRT 默认软件集（硬件加速、Wi-Fi 6、PON、`zte-fttrd`、`zmesh`、LuCI）+ `TTYD` + `usteer` + `iperf3` / `htop` / `curl` + ZRAM；不含存储、共享、VPN 等应用 |
 
-两个版本的区别在首次开机的默认设置：**Full 默认打开 FTTR 口的 mini-OLT（主光猫），并默认作为 Mesh 主路由（controller）**，**Lite 默认作为 Mesh 子节点（agent），插光纤或网线自动入网**。用法见[第四节](#四fttr-主从组网)。
+两个版本的区别在首次开机的默认设置：**Full 默认打开 FTTR 口的 mini-OLT（主光猫），并默认作为 Mesh 主路由（controller）**，**Lite 默认作为 Mesh 子节点（agent），插光纤自动入网；用网线接入时要先在主光猫上打开配对窗口**。用法见[第四节](#四fttr-主从组网)。
 
 ### 2. 默认推荐：传统直刷布局（模式 `[3]`）
 
@@ -39,7 +41,7 @@ BootWeb 布局的设计如下：
 - **原厂引导与主系统保留**：`mtd0 ~ mtd7`（含 `bootrom`、`u-boot`、校准参数 `parameter tags` / `wlan`、`usercfg` 以及 **48 MiB 原厂主系统 `kernel1 @ 0x01700000`**）不改写；
 - **空闲分区驻留恢复台**：`bootweb-g7615av5.uImage`（62 KiB）与 `ZXBW` 状态块仅写入原厂闲置全空分区 `mtd6 (middle @ 0x01100000, 6 MiB)`；
 - **185 MiB 统一动态 UBI（`0x04700000..0x10000000`）**：将 `kernel2 + osgi1 + osgi2 + plugin_data` 合并为统一 UBI（内含 `ubi0:kernel` + `ubi0:rootfs` + `ubi0:rootfs_data`，剩余 `/overlay` 约 **140+ MiB**），直接兼容本仓库 `*-squashfs-sysupgrade.bin` 的 BootWeb 网页刷入与后续 LuCI / SSH 在线 `sysupgrade`；
-- **在线升级的版本要求**：BootWeb 布局（统一 UBI）下用 LuCI / SSH `sysupgrade` 在线升级，需要本仓库 `v2026.12.17-ba90ad2c4f` 及以后的固件。更早的固件、上游 `fxfall/ZWRT` 自行编译的固件，或直接用 `ZWRT-Mod` 源码编译（没有运行本仓库 `scripts/apply_bootweb_support.sh`）的固件，不认这种布局，会报 `unsupported ZTE board layout`。这时请回到 BootWeb 网页刷入，**不要用 `sysupgrade -F` 强刷**；
+- **在线升级的版本要求**：BootWeb 布局（统一 UBI）下用 LuCI / SSH `sysupgrade` 在线升级，需要本仓库 `v2026.12.17-ba90ad2c4f` 及以后的固件。更早的固件不认这种布局，会报 `unsupported ZTE board layout`。上游从 [#403](https://github.com/fxfall/ZWRT/pull/403) 起也认这种布局，但自行编译时没有运行本仓库 `scripts/apply_bootweb_support.sh` 的固件不带 `zte-boot`。本仓库的台架都是传统布局，BootWeb 布局的在线升级没有实机测过。这时请回到 BootWeb 网页刷入，**不要用 `sysupgrade -F` 强刷**；
 - **免受 Windows 防火墙拦截**：备份与推送全程采用 `zx_recv` / `tcp-send` **电脑主动向光猫出站直推/直拉（TCP 18089/18090 + CRC32 & SHA-256 双重校验）**，无需放行任何本机入站端口。
 
 ---
@@ -137,47 +139,46 @@ zte-boot bootweb && reboot
 ## 四、FTTR 主从组网
 
 ### 1. 接线与零配置自动入网（支持光纤分光、多级菊花链与有线 ETH 接入）
-1. 主光猫刷 **Full**，从节点刷 **Lite**。Full 默认开启 Mesh 主路由（新装、恢复出厂，以及从没开过 Mesh 的旧版保留配置升级都会生效）：`zte-meshd` 启动时接管主光猫的 Wi-Fi，密码不变，名称去掉末尾的 `-2G` / `-5G` 后作为 2.4G 名称，5G 名称为「<名称>_5G」，从节点入网后自动同步，无需再手动开启。不想要 Mesh 时在 LuCI「无线与组网」关闭即可，之后升级不会再自动打开。
-2. **光纤接入**：从主光猫（或前一级从光猫）的 **FTTR 口**接到从光猫的 **PON 口**（支持分光器星型与多级菊花链，Lite 默认同时开启本机下行 FTTR 光口）；**网线接入**：直接用网线将主路由 LAN 口接到 Lite 任意以太网口（`lan1`–`lan4`）。
-3. **Lite 侧零配置即插即用（默认关闭无线回程 `backhaul_mode=wired`）**：
-   - **光纤 FTTR 接入**：识别到主光猫后自动把 `pon` 加入 `br-lan`、开 STP 且光纤优先、开 NPU 无标签硬件转发（`l2br_gpon_untagged=Y`）、关本机 DHCP 并改 DHCP 客户端（保留 `169.254.x.x` 应急地址）；随后免按 WPS 约 6–12 秒自动加入主光猫 Mesh 并同步 Wi-Fi。
-   - **有线 ETH 接入**：Lite 默认以 `role=agent` + `onboard_state=unconfigured` + `backhaul_mode=wired` 监听有线口，网线探测到主路由后约 **3–8 秒**自动关闭本机 DHCP、切换 LAN 为 DHCP 客户端、完成 DH-1536 加密配对并同步 Wi-Fi（未探测到主节点前保持 `192.168.1.1` 独立路由）。
+1. 主光猫刷 **Full**，从节点刷 **Lite**。Full 默认开启 Mesh 主路由：第一次启动时把主光猫现有的 Wi-Fi 名称和密码导入 Mesh 配置，不改动它们；2.4G 和 5G 名称不同时，从节点也按频段拿到各自的名称和密码。不想要 Mesh 时在 LuCI「Mesh 组网 → 无线与组网」关闭即可，之后升级不会再自动打开。
+2. **光纤接入（推荐，已实测）**：从主光猫的 **FTTR 口**接到从光猫的 **PON 口**，多台从光猫用分光器。插上即可，不用按 WPS，也不用配对。
+3. **网线接入（没有实测）**：先在主光猫上打开配对窗口（LuCI「Mesh 组网」里的配对按钮或 WPS 键，120 秒），再用网线把主光猫的 LAN 口接到 Lite 的任意网口（`lan1`–`lan4`）。`v2026.12.21-86eb748cca` 及更早版本的“插网线即入网”已经取消。
 
 | 从节点（Lite）状态 | 行为 |
 | :--- | :--- |
-| 刷完或恢复出厂，未接主节点 | 普通独立路由：`192.168.1.1`，自带 DHCP 服务器，`zte-meshd` 待命监听有线/光口（默认关闭无线回程、`fttr_cascade=0` 严格 1:N 星型） |
-| 光纤接 ZWRT 主光猫（或开启级联的中继从光猫） | `zte-pond` 收到 `ZWRT-FTTR` OLT-G 身份后零轮询触发热插拔，`zte-meshd` 通过裸 `pon` 完成 DH 密钥协商（约 6–12 秒），自动增量并入 `br-lan`、开 NPU `l2br_gpon_untagged=Y` 并同步双频 Wi-Fi（默认自动停用本地 `zte-fttrd`） |
-| 网线（ETH）接 ZWRT 主路由 | 自动探测主路由、关闭本机 DHCP、LAN 改 DHCP 取址并免按键自动加入 Mesh 同步 Wi-Fi（无线回程保持关闭） |
-| 光纤 / 网线断开或改插到另一台主光猫 | 断链保持子节点配置；改插到新主光猫后自动判定旧主控失联、清理陈旧 `ssid_override` 并原地无损重绑同步新 SSID |
-| 显式解绑或长按 Reset 恢复出厂 | 在网 FTTR 从猫显式解绑时保留 `br-lan` 与 DHCP 并标记 `user_disabled=1` 防止自动重绑；长按 Reset 恢复第一行独立路由状态 |
+| 刷完或恢复出厂，未接主节点 | 普通独立路由：`192.168.1.1`，自带 DHCP 服务器；`zmesh-agent` 常驻等待，不开无线回程，也不打开自己的 FTTR 口 |
+| 光纤接 ZWRT 主光猫 | `zte-pond` 认出对端是 ZWRT 主光猫、并且认证通过后，`zmesh-agent` 把 `pon` 加入 `br-lan`、打开 NPU 硬件转发、关闭本机 DHCP、LAN 改为 DHCP 客户端，然后加入 Mesh 并同步 2.4G / 5G Wi-Fi |
+| 断纤 | 保持从节点配置，接回光纤后自动恢复 |
+| 改接到另一台主光猫 | 约 3 分钟没有旧主光猫的消息后重新搜索，并改用新主光猫的配置（没有实机测过） |
+| 在本机 LuCI 解绑 | 恢复独立路由 `192.168.1.1` 和 DHCP，Wi-Fi 改用默认名称 `ZWRT-2G` / `ZWRT-5G`（加密和密钥不变），不再自动入网。点「Mesh 组网 → 网络拓扑」里的“恢复自动接入”后重新入网（实测约 25 秒） |
 
-- 断纤时拿不到 DHCP 地址，可用 `zte-meshd` 预留的 `169.254.x.x` 救援地址访问（电脑设成自动获取即可访问）；旧的轮询式 `zte-fttr-slave` 守护进程已移除，从光猫只走 `zte-pond` 热插拔 + `zte-meshd` 的事件驱动路径。
-- 级联中继默认关闭（`zte_mesh.global.fttr_cascade=0`，严格 1:N 星型）；若需二级光口级联中继，可在 LuCI「Mesh 组网 → 快速配置」勾选「允许 FTTR 级联中继」。
-- `lan` 网桥开了 VLAN 过滤时不会自动加入，日志里会说明。
+- 从光猫的地址由主光猫的 DHCP 分配，主光猫的 Mesh 页和 FTTR 页有打开从光猫后台的“管理页面”链接。**请给从光猫设置 root 密码。**
+- **级联（菊花链）默认关闭**：从光猫下面还要再挂从光猫时，在中间那台上启用 FTTR 口，并打开 LuCI「Mesh 组网 → 无线与组网」里的“FTTR 光口级联（菊花链）”。换成 `zmesh` 之后没有再测过级联，下面第 4 小节是旧版的结果。
+- **LOID 认证**（主光猫侧，可选，默认关闭）：`loid`、`loid_pw`、`accept_any` 三种模式和密码错误的情况都已在台架上测过。原厂从光猫没有配置 LOID 时上报的是空值，前两种模式会拒绝它。
 
 ### 2. 光衰
 两台直接用短光纤对接时光太强：实测从光猫收光约 `-6 dBm`，超过 GPON B+ 的过载上限 `-8 dBm`。建议每跳主从之间总衰减 **13～15 dB**（1:8 分光器，或加 10 dB 固定衰减器，使收光落在 `-13 ~ -20 dBm` 最佳区间）。从光猫的收发光可在主光猫 Mesh 拓扑 / 节点卡片、FTTR 概览页与 `ubus call zte.fttr status` 中查看（已自动隐藏无效的 `-40 dBm` 占位值），偏强或弱光时给出分级提示。
 
 ### 3. ZWRT-Mod 与上游 `fxfall/ZWRT` 的区别及上游 PR 进度
-本仓库当前固件 `v2026.12.21-86eb748cca` 直接基于 **[vhu231/ZWRT-Mod](https://github.com/vhu231/ZWRT-Mod)** `next@86eb748cca` 构建，已合入上游 `fxfall/ZWRT@e8e63f4f56`（2026-12-20），不再另外打补丁。
+本仓库当前固件 `@NEWTAG@` 由 **[vhu231/ZWRT-Mod](https://github.com/vhu231/ZWRT-Mod)** 编译，标签末尾的 10 位哈希就是所用的提交；它合入到哪个上游提交，见 Release 说明。
 
-我们早先提交的 FTTR / PON / Mesh 系列（[#326](https://github.com/fxfall/ZWRT/pull/326)–[#335](https://github.com/fxfall/ZWRT/pull/335) 后来合并成 [#336](https://github.com/fxfall/ZWRT/pull/336)），上游维护者大多改写成自己的提交合入了 `next`，原 PR 因此显示为"已关闭"而不是"已合并"。下表的"上游现状"指 `e8e63f4f56` 时的情况：
+我们的改动按主题拆成 PR 提给上游，部分由上游维护者改写成自己的提交合入，原 PR 因此显示为“已关闭”而不是“已合并”。下表是 2026-12-22 的情况，之后的进度见[我们提交的 PR](https://github.com/fxfall/ZWRT/pulls?q=author%3Avhu231)：
 
 | 功能 | 本项目 `ZWRT-Mod` / `ZWRT-G7615AV5` | 上游现状 |
 | :--- | :--- | :--- |
-| **FTTR 误码相位自愈** | `zte-fttrd` 持续监控 `URX_BIP_ERR`，异常时自动重锁（`zx201_relock()`），约 6 秒恢复 | 已合入（[#327](https://github.com/fxfall/ZWRT/pull/327) 改写为 `60bf50b6cf`，含激光租约保护） |
-| **FTTR 从光猫零轮询入网 & 迁移修复** | `zte-pond` 热插拔 + `zte-meshd` 裸 `pon` 1905.1 纳管（默认 `fttr_cascade=0` 严格星型、显式解绑）；换主光猫时自动重绑并清掉旧的 `ssid_override` | 迁移修复已合入（[#335](https://github.com/fxfall/ZWRT/pull/335)）。入网部分按维护者要求整改后在 [#387](https://github.com/fxfall/ZWRT/pull/387) 待审；上游已在 `e8e63f4f56` 之后把 `zte-meshd` 换成 `zmesh` |
-| **NPU 硬件转发（从光猫 / 主光猫 / 组播）** | 从光猫无标签 GPON 二层桥 + STP/`BR_ISOLATED` 防环；主光猫光口上行二层/NAT 硬件转发 + 3 分钟异常重启 `held` 保护；组播硬件复制到 `fttr0` 与 2.5G `lan1` | 二层桥（[#331](https://github.com/fxfall/ZWRT/pull/331)）、组播复制（[#333](https://github.com/fxfall/ZWRT/pull/333)）、2.5G 上联限速（`d61c1b5ac0`）已合入；主光猫上行硬件转发（[#332](https://github.com/fxfall/ZWRT/pull/332)）按维护者要求整改后的版本已在本版固件中 |
-| **Mesh 漫游保活** | `keep_iface` 保留新接口的 Wi-Fi 卸载，单终端漫游不再触发全局 `topology_reset()`，用 `nl80211` 关联时长挡住过期的漫游声明 | 已合入（[#330](https://github.com/fxfall/ZWRT/pull/330)） |
-| **双 BoB GPON APD 探测 & 移除调频** | `gpio2.4` 懒探测扩展到 GPON 模式（单字节 I2C 读 `GN25L95` 判暗）；Full 与 Lite 都不带 `cpufreq` / `luci-app-cpufreq` | APD 探测已合入（[#329](https://github.com/fxfall/ZWRT/pull/329)，见 [#4](https://github.com/vhu231/ZWRT-G7615AV5/issues/4)）。上游后来恢复了 `luci-app-cpufreq`（加了 60 秒熔断），本项目继续不带（见 [#8](https://github.com/vhu231/ZWRT-G7615AV5/issues/8)） |
-| **Full 冷启 Wi-Fi 60s EEPROM 修复** | 校准数据提前到 `preinit` 准备，冷启无超时；去掉 `autosamba` 30 秒死等 | 已合入（[#325](https://github.com/fxfall/ZWRT/pull/325) 改写为 `9941fd1ad9`、`038a5efa53`，见 [#10](https://github.com/vhu231/ZWRT-G7615AV5/issues/10)） |
-| **PON 同口 ONU 统计 & OLT 校时** | 被动记录同一 PON 口注册过的 ONU（`zte-ponctl peers`）；注册时从 OLT OMCI ME 256 校时（`olt_time=1`） | 已合入（[#326](https://github.com/fxfall/ZWRT/pull/326)、[#328](https://github.com/fxfall/ZWRT/pull/328)） |
-| **原厂中兴从光猫（如 G1615）接入** | 零接触入网、Mesh 同步、RoomPON 状态上报（`zte-roompon`） | 待审（[#381](https://github.com/fxfall/ZWRT/pull/381)、[#388](https://github.com/fxfall/ZWRT/pull/388)） |
-| **从光猫 LOID 认证** | `zte-fttrd` 可选按 LOID 准入 | 待审（[#385](https://github.com/fxfall/ZWRT/pull/385)） |
+| **FTTR 误码自动重锁** | `zte-fttrd` 持续监控上行误码，异常时自动重锁 | 已合入（[#327](https://github.com/fxfall/ZWRT/pull/327) 改写为 `60bf50b6cf`） |
+| **从光猫光纤自动入网** | `zte-pond` 热插拔通知 `zmesh-agent`，自动加入 `br-lan` 和 Mesh；可在 LuCI 解绑和恢复 | 上游的 `zmesh-agent` 已有自动入网。我们补充的部分待审：[#418](https://github.com/fxfall/ZWRT/pull/418)（更换主光猫后重新搜索）、[#419](https://github.com/fxfall/ZWRT/pull/419)（关闭 Mesh 后从光猫的行为）、[#422](https://github.com/fxfall/ZWRT/pull/422)（上线 / 掉线事件） |
+| **NPU 硬件转发** | 从光猫光口二层桥；主光猫光口上行的二层和 NAT 转发，短时间内连续异常重启会自动暂停；组播复制到 `fttr0` 和 2.5G `lan1` | 二层桥（[#331](https://github.com/fxfall/ZWRT/pull/331)）、组播复制（[#333](https://github.com/fxfall/ZWRT/pull/333)）、2.5G 上联限速（`d61c1b5ac0`）已合入；单播只发给对应从光猫（[#424](https://github.com/fxfall/ZWRT/pull/424)）待审；主光猫上行（[#425](https://github.com/fxfall/ZWRT/pull/425)）还是草稿 |
+| **原厂中兴从光猫（如 G1615）** | 零接触入网、Mesh 同步；在「Mesh 组网 → 原厂从光猫」查看状态和客户端 | ACD 查询应答（[#426](https://github.com/fxfall/ZWRT/pull/426)）还是草稿，等 [#417](https://github.com/fxfall/ZWRT/pull/417) |
+| **从光猫 LOID 认证** | `zte-fttrd` 可选按 LOID 准入 | 草稿（[#423](https://github.com/fxfall/ZWRT/pull/423)） |
+| **响应 OLT 的重启命令** | 应答后重新注册一次光口，不再等 OLT 超时踢下线 | 待审（[#427](https://github.com/fxfall/ZWRT/pull/427)） |
+| **漫游时保持 Wi-Fi 硬件转发** | 单个终端漫游不再重建全部转发表 | 已合入（[#330](https://github.com/fxfall/ZWRT/pull/330)） |
+| **YHTC 光猫的光功率修正** | 纠正以 dBuW 上报的收发光功率 | 已合入（[#390](https://github.com/fxfall/ZWRT/pull/390)） |
+| **双 BoB 机型的 GPON 接收** | GPON 模式也做 APD 升压极性探测 | 已合入（[#329](https://github.com/fxfall/ZWRT/pull/329)，见 [#4](https://github.com/vhu231/ZWRT-G7615AV5/issues/4)） |
+| **不带 CPU 调频插件** | Full 与 Lite 都不带 `cpufreq` / `luci-app-cpufreq`；频率表与原厂一致，没有 1400 MHz | 上游保留 `luci-app-cpufreq`，加了 60 秒熔断（见 [#8](https://github.com/vhu231/ZWRT-G7615AV5/issues/8)） |
+| **Full 冷启 Wi-Fi EEPROM 超时** | 校准数据提前到 `preinit` 准备；去掉 `autosamba` 30 秒死等 | 已合入（[#325](https://github.com/fxfall/ZWRT/pull/325) 改写为 `9941fd1ad9`、`038a5efa53`，见 [#10](https://github.com/vhu231/ZWRT-G7615AV5/issues/10)） |
+| **同一 PON 口的 ONU 列表、OLT 校时** | `zte-ponctl peers`；注册时从 OLT 校时（`olt_time=1`） | 已合入（[#326](https://github.com/fxfall/ZWRT/pull/326)、[#328](https://github.com/fxfall/ZWRT/pull/328)） |
 
-上游在 `e8e63f4f56` 之后的新提交（`zmesh`、11k/v/r 漫游、BootWeb 统一 UBI 在线升级、ZX279051 千兆协商修复 [#376](https://github.com/fxfall/ZWRT/pull/376) 等）本版固件都不含，会在下一个版本合入。
-
-### 4. 实测记录（2026-12-18，三台 G7615AV5 菊花链，`ZWRT-Mod`；旧版，当时还有 `zte-fttr-slave`，本版已移除）
+### 4. 实测记录（2026-12-18，三台 G7615AV5 菊花链，`ZWRT-Mod`；旧版，当时用的是 `zte-fttr-slave` 和 `zte-meshd`，现在都已移除）
 - **三机两跳菊花链硬件转发（主光猫 Full → 从光猫 1 Lite 中继 → 从光猫 2 Lite 叶子）**：
   - 3 台全部 `zwrt-ppu-selftest` **9/9 PASS**，`dmesg` 零告警，Full 冷启 17.8–20.7s 直接加载 Wi-Fi EEPROM 零超时。
   - 两跳下行 `958 Mbit/s`（主光猫 CPU 空闲 96%，中继从光猫 1 空闲 96.2% / 软中断 0.3%）；上行遇异常测距相位时 `zte-fttrd` 6 秒自动重锁自愈，恢复后 1 跳上行 `931 Mbit/s`、2 跳上行 `928 Mbit/s`（0 重传、0 BIP 误码）。
@@ -189,14 +190,8 @@ zte-boot bootweb && reboot
   - 经主光猫 NAT 上传约 675 Mbit/s 时软中断 <1%（关闭硬件转发后约 44%）；上联口组播复制到光口和 2.5G 口 100/100 零经 CPU（需在 `br-lan` 开 IGMP snooping）；
   - 802.11v + 802.11r 漫游 3/3 成功，漫游后仍维持 Wi-Fi 硬件转发；2.5G → 1G 22 次与 100M/10M → 2.5G 11 次切速全正常。
 
-**已知限制**
-- 打开「双频合一」后同一设备 2.4G/5G 间的 802.11r 切换尚未在新版上重新压测，因此新装默认保持关闭（`smart_connect=0`、`backhaul_mode=wired`），可在 Mesh 页面按需开启。
-- 组播走 NPU 硬件复制需在 `br-lan` 开启 IGMP snooping（默认未开，未开时由 CPU 正常转发）；运营商 IPTV 组播 VLAN 尚未实测（原厂 G1615 从光猫接 ZWRT 主光猫已在 `v2026.12.21-86eb748cca` 实测入网）。
-- 主光猫硬件转发的 3 分钟重启保护（`held`）仅对异常硬复位生效（死机/看门狗/断电），正常 `reboot` 不触发；打开后可在 LuCI「FTTR 全光组网 → 从光猫准入与业务」重新保存恢复。
-- FTTR 开启且 2.5G 口协商在 10M/100M 时不做上联限速（与上游一致），大流量下可能有少量重传。
-
 ### 5. 实测记录（2026-12-19，`v2026.12.19-ea4b77b506`）
-两组台架：G7615AV5 主光猫 Full + G7615AV5 从光猫 Lite（AV5 组）；G100P-17N3 主光猫 Full + G7615AV5 从光猫 Lite（G100P 组）。除注明外均为 `v2026.12.19-ea4b77b506` 固件（`r38569+358`）。当前版本 `v2026.12.21-86eb748cca` 的实测结果见它的 [Release 说明](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.21-86eb748cca)。
+两组台架：G7615AV5 主光猫 Full + G7615AV5 从光猫 Lite（AV5 组）；G100P-17N3 主光猫 Full + G7615AV5 从光猫 Lite（G100P 组）。除注明外均为 `v2026.12.19-ea4b77b506` 固件（`r38569+358`），当时 Mesh 用的还是 `zte-meshd`。
 - **长时间打流**（关闭主光猫 Mesh，手机连从光猫 5G，`iperf3 -P 2 --bidir`，流量只能走光纤）：
   - AV5 组：服务端为主光猫本机 `iperf3`（受主光猫 CPU 限制，最低空闲约 20%），35 分钟双向平均 350 / 400 Mbit/s（共约 184 GB），relock 0、不掉线，BIP 35 分钟增加 62 个。
   - G100P 组：服务端为有线接主光猫的电脑，本版固件 10 分钟双向平均 423 / 450 Mbit/s；上一个中间构建（从光猫 `zte-meshd` 为同样修改的热补丁）35 分钟 411 / 431 Mbit/s（30 秒最低 385 Mbit/s，共约 205 GB）。BIP 无新增、relock 0、漂移 0、不掉线，从光猫内存稳定。
@@ -205,16 +200,35 @@ zte-boot bootweb && reboot
 - **主光猫重启**：两组各 3 次，主光猫 OLT 初始化后 2–9 秒从光猫首次回到 O5（整个重启期间从光猫离线约 1 分钟）；AV5 组有一次首次上线后又因 BIP 重启激光 2 次，约 15 秒后稳定。
 - **断纤与进程被杀**（G100P 组）：关光约 20 秒，开光后 5 秒内恢复，硬件转发与 Mesh 绑定保持；`kill -9 zte-fttrd` 内核立即关光，约 5 秒后 procd 重启服务，从光猫 8–10 秒回到 O5。
 - **Full 默认 Mesh 主路由**：Mesh 开启后接管主光猫 Wi-Fi，LuCI 修改 SSID 后从光猫 6–7 秒同步。
-- **未复测**：AV5 组的断纤与 `kill -9`、运营商 OLT 下的隔离、从光猫在两台主光猫之间迁移、主光猫 Wi-Fi 侧打流、G7615AV5 主光猫有线口与光口之间的硬件转发、XG-PON 上行。
 
-### 6. 当前版本（`v2026.12.21-86eb748cca`）已知问题
-- **不要 `rmmod` / `modprobe` 重载 `mt7915e`**：本版卸载 `mt7915e` 时会因 WOE 调试文件的释放顺序问题触发内核 Oops 并整机重启。改 Wi-Fi 模块参数后请直接重启光猫。修复已写好，随下一个版本发布。
-- **关闭 WOE 的设置在保留配置升级后会丢**：`/etc/modules.d/mt7915e` 里的 `zte_woe_en=0` 不在保留配置的文件列表里，升级后 WOE 会恢复为开启，需要重新设置后重启。
-- **2.5G 口（`lan1`）接纯千兆设备约 10 秒后掉到 100M**：上游修复 [#376](https://github.com/fxfall/ZWRT/pull/376)（`15ce9546e8`）不在本版，下一个版本带上。
-- 开机或恢复出厂后首次上线的十几秒内，主光猫常因 BIP 误码重启激光 1–2 次（`relocks`），之后稳定。
-- 主光猫空闲时 BIP 以约每 20–40 秒 1 个的速度缓慢增长，不触发重锁。原厂固件也是这样，属正常现象。
-- `zte-fttrd` 一小时内崩溃超过 5 次时 procd 不再拉起它，激光保持关闭，需要 `/etc/init.d/zte-fttrd restart`（或重启主光猫）恢复。
-- 2026-12-19 记录过的 G100P 主光猫偶发 `garbled PLOAMu`（从光猫要 50 秒到 8 分钟才重新上线），本版已包含修复（发现阶段重启激光）。
+### 6. 实测记录（2026-12-22，`v2026.12.22-689ef5ed57`）
+台架：G7615AV5 主光猫 Full，下面两台从光猫（G7615AV5 Lite 和原厂 G1615）。之后的 `v2026.12.22-9b4cc0b9ba` 只多了 OLT 重启命令的修复，刷入后只检查了注册、误码、Wi-Fi 名称和内核告警，都正常。标“G100P 台架”的项目，主光猫是 G100P-17N3，从光猫同样是 G7615AV5 Lite。
+
+| 项目 | 结果 |
+| :--- | :--- |
+| 从光猫注册 | 两台都在线，误码 0，没有重锁 |
+| 按频段下发 Wi-Fi 名称和密钥 | 通过 |
+| 客户端在主光猫和两台从光猫之间切换 | 5 次，每次 3–9 秒连上，之后的 ping 没有丢；手机静置 330 秒后也能立刻 ping 通（静置在前一个测试版上测的） |
+| 从光猫 5G（信道 149 / 80 MHz，一台手机） | 下行 810、上行 699 Mbit/s |
+| PPPoE（千兆网口 WAN，VLAN 1080）硬件转发 | 下行 935、上行 553 Mbit/s |
+| Wi-Fi 固件复位（手动触发） | L1 复位 2 次、整机重置 1 次，都自己恢复 |
+| 重载 `mt7915e` 驱动 | 连续 5 次正常（在前一个测试版上测的，驱动代码相同） |
+| LOID 认证四种模式、密码错误 | 通过（在前一个测试版上测的） |
+| 原厂 G1615：注册、状态和客户端查询、ACD 查询应答 | 通过 |
+| 解绑、恢复自动接入、从光猫重启后恢复 802.11r（G100P 台架） | 通过 |
+
+当前版本 `@NEWTAG@`：@TESTED@
+
+**还没有实测**：光口 WAN 接运营商 OLT、组播硬件转发和运营商 IPTV（有 PON 口的网桥默认打开 IGMP / MLD snooping）、网线接入的 Lite、更换主光猫、换成 `zmesh` 之后的级联、2.5G 口接千兆设备时的速度、BootWeb 布局。
+
+### 7. 当前版本已知问题
+- **客户端扫描 Wi-Fi 时会丢一部分 UDP 包**：连从光猫的手机收 20 Mbit/s 的 UDP 流、期间扫描一次，丢 4.1–4.5%。省电缓冲和原厂一样是每个终端 128 包；台架上改成 512 后两轮测试都没有丢包，命令见 Release 说明。
+- **关闭过 Wi-Fi 硬件转发（WOE）的机器，升级后请再检查一次**：这个设置写在 `/etc/modules.d/mt7915e`，没有实测过保留配置升级时会不会留下；改动要重启后才生效。
+- **双频合一默认关闭**：打开后同一设备在 2.4G / 5G 之间的 802.11r 切换没有在新版上重新压测。
+- **2.5G 口（`lan1`）**：旧版接纯千兆设备约 10 秒后掉到 100M 的问题，修复（[#376](https://github.com/fxfall/ZWRT/pull/376)）从 `v2026.12.22` 起已包含，但千兆速率下的测速还没有做。FTTR 开启且该口协商在 10M / 100M 时不做上联限速，大流量下可能有少量重传。
+- **主光猫硬件转发被暂停（`held`）**：短时间内连续异常重启（死机、看门狗、断电）会触发，正常 `reboot` 不会；稳定后自动重试。
+- 开机或恢复出厂后首次上线的十几秒内，主光猫可能因误码重启激光 1–2 次（`relocks`），之后稳定。主光猫空闲时偶尔增加个别 BIP 误码，原厂固件也是这样。
+- `zte-fttrd` 一小时内崩溃超过 5 次时不会再被拉起，激光保持关闭，需要 `/etc/init.d/zte-fttrd restart` 或重启主光猫。
 
 ---
 
@@ -232,6 +246,8 @@ zte-boot bootweb && reboot
 
 | 固件版本 | 升级方式 | 验证机器 | 验收状态 |
 | :--- | :--- | :--- | :--- |
+| [`@NEWTAG@`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/@NEWTAG@) Full + Lite | @TESTED@ | 台架主光猫 1 台、从光猫 1 台 | @TESTED@ |
+| [`v2026.12.22-9b4cc0b9ba`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.22-9b4cc0b9ba) Full + Lite | 在 `v2026.12.22-689ef5ed57` 上执行 `sysupgrade`，**保留配置** | 台架主光猫 1 台（Full）、从光猫 2 台（Lite，分别接 G7615AV5 和 G100P 主光猫） | ✅ 配置保留，从光猫重新上线，误码 0，2.4G / 5G 名称正确，没有内核告警；完整验收在 `v2026.12.22-689ef5ed57` 上做的，见[第四节第 6 小节](#6-实测记录2026-12-22v20261222-689ef5ed57) |
 | [`v2026.12.15-aae414d`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.15-aae414d) 高大全版 | 在 `v2026.12.14-acfe6cb` 上执行 `sysupgrade`，**保留配置** | 2 台 2025.03 批次 + 安卓 `SO-54C` | ✅ 2/2 台 `zwrt-ppu-selftest --quick` **9/9 PASS**；2.4G+5G 双频并发 `iperf3` + 20 轮秒级重连风暴 `dmesg` 零告警、零 BAID/ZCAM 泄漏 |
 | [`v2026.12.14-acfe6cb`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.14-acfe6cb) 高大全版 | 在已刷 ZWRT（`r38613-272deb42d7`）上执行 `sysupgrade`，**保留配置** | 2 台 2025.03 批次（`rootfs1` / `rootfs2` 各 1 台） | ✅ 2/2 台 `zwrt-ppu-selftest --quick` **9/9 PASS**；原配置完整保留，NPU 行为审计 / Lumen / automount / autosamba 正常 |
 
@@ -253,7 +269,7 @@ zte-boot bootweb && reboot
   ```
   已经是 ZWRT 的机器可以直接在线升级；从别的版本换成 Lite 时不要保留配置：`sysupgrade -n <lite 固件>`。
 
-  > ⚠️ **`v2026.12.19-0f16238734` 及更早的 Lite 版（含 `zte-fttr-slave`）升级到新版时，必须不保留配置**（LuCI 升级时取消勾选「保留配置」，或 `sysupgrade -n`），即升级并恢复出厂设置。新版删除了 `fttr_slave` / `fttr_hw_bridge` / `fttr_auto_mesh` 这些选项，也不迁移旧版 Lite 的配置。恢复出厂后接上主光猫即可零操作自动入网。
+  > ⚠️ **`v2026.12.19-0f16238734` 及更早的 Lite 版（含 `zte-fttr-slave`）升级到新版时，必须不保留配置**（LuCI 升级时取消勾选「保留配置」，或 `sysupgrade -n`），即升级并恢复出厂设置，新版不迁移这些旧版 Lite 的配置。恢复出厂后用光纤接上主光猫即可自动入网。
 - **仅备份全分区不刷机**：双击运行 `仅备份全分区_G7615AV5.bat`（默认走免防火墙出站 TCP 高速备份）。
 - **仅刷入 BootWeb 恢复台不自动刷固件（实验性）**：双击运行 `刷入BootWeb恢复台_G7615AV5.bat`（若无需本地备份可加 `--skip-backup` 参数，约 25 秒直进 `http://192.168.1.1/`）。
 - **BOOT 版本检查**：写 U-Boot 启动参数前（模式 `[1]`/`[2]`/`[3]` 都会），脚本从备份的 `mtd1_u-boot.bin` 里读出 BOOT 版本并打印。目前只在 `V3.0.6P1N6` 上实测过；其他版本或读不到版本（例如用了 `--skip-backup`）时，要输入 `yes` 才继续。无人值守运行可加 `--allow-unverified-boot` 跳过确认。
