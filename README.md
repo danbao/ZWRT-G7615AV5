@@ -4,7 +4,7 @@
 
 > 📦 **固件更新位置**：新固件在 **[ZWRT-Mod 的 Releases](https://github.com/vhu231/ZWRT-Mod/releases)** 发布，并同步到本仓库的 [Releases](https://github.com/vhu231/ZWRT-G7615AV5/releases) 和 [`firmware/`](firmware) 目录，两边是同一份文件。`firmware/` 里现在是 [`@NEWTAG@`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/@NEWTAG@)，更新内容、升级步骤和实测结果都写在它的 Release 说明里。
 >
-> **已经在用 ZWRT 的机器升级**：先升级全部 Lite 从光猫，最后升级主光猫；从 `v2026.12.21-86eb748cca` 或更早的版本升级时，建议不保留配置（Mesh 从 `zte-meshd` 换成了 `zmesh`）。
+> **已经在用 ZWRT 的机器升级**：先升级全部 Lite 从光猫，最后升级主光猫。**建议不保留配置**，从 `v2026.12.21-86eb748cca` 或更早的版本升级时尤其如此（Mesh 从 `zte-meshd` 换成了 `zmesh`）。升级前先备份配置，并记下 PON 的 SN / LOID / 密码、宽带账号和 Wi-Fi 设置；PON 发光总开关默认是**开**，所以升级后先拔着光纤，填好 SN 和 PON 模式再插上。
 
 > ⚠️ **仅限 ZTE ZXHN G7615AV5（`vid=104`，原厂 `kernel1/2` 各 48 MiB）使用！严禁跨机型刷写！**
 
@@ -41,7 +41,7 @@ BootWeb 布局的设计如下：
 - **原厂引导与主系统保留**：`mtd0 ~ mtd7`（含 `bootrom`、`u-boot`、校准参数 `parameter tags` / `wlan`、`usercfg` 以及 **48 MiB 原厂主系统 `kernel1 @ 0x01700000`**）不改写；
 - **空闲分区驻留恢复台**：`bootweb-g7615av5.uImage`（62 KiB）与 `ZXBW` 状态块仅写入原厂闲置全空分区 `mtd6 (middle @ 0x01100000, 6 MiB)`；
 - **185 MiB 统一动态 UBI（`0x04700000..0x10000000`）**：将 `kernel2 + osgi1 + osgi2 + plugin_data` 合并为统一 UBI（内含 `ubi0:kernel` + `ubi0:rootfs` + `ubi0:rootfs_data`，剩余 `/overlay` 约 **140+ MiB**），直接兼容本仓库 `*-squashfs-sysupgrade.bin` 的 BootWeb 网页刷入与后续 LuCI / SSH 在线 `sysupgrade`；
-- **在线升级的版本要求**：BootWeb 布局（统一 UBI）下用 LuCI / SSH `sysupgrade` 在线升级，需要本仓库 `v2026.12.17-ba90ad2c4f` 及以后的固件。更早的固件不认这种布局，会报 `unsupported ZTE board layout`。上游从 [#403](https://github.com/fxfall/ZWRT/pull/403) 起也认这种布局，但自行编译时没有运行本仓库 `scripts/apply_bootweb_support.sh` 的固件不带 `zte-boot`。本仓库的台架都是传统布局，BootWeb 布局的在线升级没有实机测过。这时请回到 BootWeb 网页刷入，**不要用 `sysupgrade -F` 强刷**；
+- **在线升级的版本要求**：BootWeb 布局（统一 UBI）下用 LuCI / SSH `sysupgrade` 在线升级，需要本仓库 `v2026.12.17-ba90ad2c4f` 及以后的固件。更早的固件不认这种布局，会报 `unsupported ZTE board layout`。上游从 [#403](https://github.com/fxfall/ZWRT/pull/403) 起也认这种布局，但自行编译时没有运行本仓库 `scripts/apply_bootweb_support.sh` 的固件不带 `zte-boot`。本仓库的台架都是传统布局，BootWeb 布局的在线升级没有实机测过。遇到上面这个报错时，请回到 BootWeb 网页刷入，**不要用 `sysupgrade -F` 强刷**；
 - **免受 Windows 防火墙拦截**：备份与推送全程采用 `zx_recv` / `tcp-send` **电脑主动向光猫出站直推/直拉（TCP 18089/18090 + CRC32 & SHA-256 双重校验）**，无需放行任何本机入站端口。
 
 ---
@@ -166,11 +166,11 @@ zte-boot bootweb && reboot
 | 功能 | 本项目 `ZWRT-Mod` / `ZWRT-G7615AV5` | 上游现状 |
 | :--- | :--- | :--- |
 | **FTTR 误码自动重锁** | `zte-fttrd` 持续监控上行误码，异常时自动重锁 | 已合入（[#327](https://github.com/fxfall/ZWRT/pull/327) 改写为 `60bf50b6cf`） |
-| **从光猫光纤自动入网** | `zte-pond` 热插拔通知 `zmesh-agent`，自动加入 `br-lan` 和 Mesh；可在 LuCI 解绑和恢复 | 上游的 `zmesh-agent` 已有自动入网。我们补充的部分待审：[#418](https://github.com/fxfall/ZWRT/pull/418)（更换主光猫后重新搜索）、[#419](https://github.com/fxfall/ZWRT/pull/419)（关闭 Mesh 后从光猫的行为）、[#422](https://github.com/fxfall/ZWRT/pull/422)（上线 / 掉线事件） |
-| **NPU 硬件转发** | 从光猫光口二层桥；主光猫光口上行的二层和 NAT 转发，短时间内连续异常重启会自动暂停；组播复制到 `fttr0` 和 2.5G `lan1` | 二层桥（[#331](https://github.com/fxfall/ZWRT/pull/331)）、组播复制（[#333](https://github.com/fxfall/ZWRT/pull/333)）、2.5G 上联限速（`d61c1b5ac0`）已合入；单播只发给对应从光猫（[#424](https://github.com/fxfall/ZWRT/pull/424)）待审；主光猫上行（[#425](https://github.com/fxfall/ZWRT/pull/425)）还是草稿 |
-| **原厂中兴从光猫（如 G1615）** | 零接触入网、Mesh 同步；在「Mesh 组网 → 原厂从光猫」查看状态和客户端 | ACD 查询应答（[#426](https://github.com/fxfall/ZWRT/pull/426)）还是草稿，等 [#417](https://github.com/fxfall/ZWRT/pull/417) |
-| **从光猫 LOID 认证** | `zte-fttrd` 可选按 LOID 准入 | 草稿（[#423](https://github.com/fxfall/ZWRT/pull/423)） |
-| **响应 OLT 的重启命令** | 应答后重新注册一次光口，不再等 OLT 超时踢下线 | 待审（[#427](https://github.com/fxfall/ZWRT/pull/427)） |
+| **从光猫光纤自动入网** | `zte-pond` 热插拔通知 `zmesh-agent`，自动加入 `br-lan` 和 Mesh；可在 LuCI 解绑和恢复 | 上游的 `zmesh-agent` 已有自动入网。我们补充的部分已提交，还没有合入：[#418](https://github.com/fxfall/ZWRT/pull/418)（更换主光猫后重新搜索）、[#419](https://github.com/fxfall/ZWRT/pull/419)（关闭 Mesh 后从光猫的行为）、[#422](https://github.com/fxfall/ZWRT/pull/422)（上线 / 掉线事件） |
+| **NPU 硬件转发** | 从光猫光口二层桥；主光猫光口上行的二层和 NAT 转发；组播复制到 `fttr0` 和 2.5G `lan1` | 二层桥（[#331](https://github.com/fxfall/ZWRT/pull/331)）、组播复制（[#333](https://github.com/fxfall/ZWRT/pull/333)）、2.5G 上联限速（`d61c1b5ac0`）已合入；单播只发给对应从光猫（[#424](https://github.com/fxfall/ZWRT/pull/424)）、主光猫上行（[#425](https://github.com/fxfall/ZWRT/pull/425)）已提交，还没有合入 |
+| **原厂中兴从光猫（如 G1615）** | 零接触入网、Mesh 同步；在「Mesh 组网 → 原厂从光猫」查看状态和客户端 | 注册、状态查询和管理上游还没有；ACD 查询应答已提交（[#426](https://github.com/fxfall/ZWRT/pull/426)，要等 [#417](https://github.com/fxfall/ZWRT/pull/417)），还没有合入 |
+| **从光猫 LOID 认证** | `zte-fttrd` 可选按 LOID 准入 | 已提交（[#423](https://github.com/fxfall/ZWRT/pull/423)），还没有合入 |
+| **响应 OLT 的重启命令** | 应答后重新注册一次光口，不再等 OLT 超时踢下线 | 已提交（[#427](https://github.com/fxfall/ZWRT/pull/427)），还没有合入 |
 | **漫游时保持 Wi-Fi 硬件转发** | 单个终端漫游不再重建全部转发表 | 已合入（[#330](https://github.com/fxfall/ZWRT/pull/330)） |
 | **YHTC 光猫的光功率修正** | 纠正以 dBuW 上报的收发光功率 | 已合入（[#390](https://github.com/fxfall/ZWRT/pull/390)） |
 | **双 BoB 机型的 GPON 接收** | GPON 模式也做 APD 升压极性探测 | 已合入（[#329](https://github.com/fxfall/ZWRT/pull/329)，见 [#4](https://github.com/vhu231/ZWRT-G7615AV5/issues/4)） |
@@ -219,14 +219,14 @@ zte-boot bootweb && reboot
 
 当前版本 `@NEWTAG@`：@TESTED@
 
-**还没有实测**：光口 WAN 接运营商 OLT、组播硬件转发和运营商 IPTV（有 PON 口的网桥默认打开 IGMP / MLD snooping）、网线接入的 Lite、更换主光猫、换成 `zmesh` 之后的级联、2.5G 口接千兆设备时的速度、BootWeb 布局。
+**截至 `v2026.12.22-9b4cc0b9ba` 还没有实测**（之后测过的见上面“当前版本”）：光口 WAN 接运营商 OLT、不保留配置升级后的首次开机和自动入网、隔离 SSID（`isolate 1`）下客户端不能互通、Mesh 关着的主光猫升级后管理原厂从光猫、组播硬件转发和运营商 IPTV（有 PON 口的网桥默认打开 IGMP / MLD snooping）、网线接入的 Lite、更换主光猫、换成 `zmesh` 之后的级联、2.5G 口接千兆设备时的速度、BootWeb 布局。
 
 ### 7. 当前版本已知问题
 - **客户端扫描 Wi-Fi 时会丢一部分 UDP 包**：连从光猫的手机收 20 Mbit/s 的 UDP 流、期间扫描一次，丢 4.1–4.5%。省电缓冲和原厂一样是每个终端 128 包；台架上改成 512 后两轮测试都没有丢包，命令见 Release 说明。
-- **关闭过 Wi-Fi 硬件转发（WOE）的机器，升级后请再检查一次**：这个设置写在 `/etc/modules.d/mt7915e`，没有实测过保留配置升级时会不会留下；改动要重启后才生效。
+- **关闭 Wi-Fi 硬件转发（WOE）的设置，升级后要重新做一次**：它写在 `/etc/modules.d/mt7915e`，这个文件不在保留配置的范围内（从升级脚本看出来的，没有实测），升级后 WOE 会恢复为开启。重新关闭后要重启才生效。
 - **双频合一默认关闭**：打开后同一设备在 2.4G / 5G 之间的 802.11r 切换没有在新版上重新压测。
 - **2.5G 口（`lan1`）**：旧版接纯千兆设备约 10 秒后掉到 100M 的问题，修复（[#376](https://github.com/fxfall/ZWRT/pull/376)）从 `v2026.12.22` 起已包含，但千兆速率下的测速还没有做。FTTR 开启且该口协商在 10M / 100M 时不做上联限速，大流量下可能有少量重传。
-- **主光猫硬件转发被暂停（`held`）**：短时间内连续异常重启（死机、看门狗、断电）会触发，正常 `reboot` 不会；稳定后自动重试。
+- **主光猫光口上行的硬件转发**：@CONFIRM@ 打开客户端隔离后，上行改走 CPU；打开了却走不了硬件时，FTTR 页会显示原因。
 - 开机或恢复出厂后首次上线的十几秒内，主光猫可能因误码重启激光 1–2 次（`relocks`），之后稳定。主光猫空闲时偶尔增加个别 BIP 误码，原厂固件也是这样。
 - `zte-fttrd` 一小时内崩溃超过 5 次时不会再被拉起，激光保持关闭，需要 `/etc/init.d/zte-fttrd restart` 或重启主光猫。
 
@@ -246,7 +246,7 @@ zte-boot bootweb && reboot
 
 | 固件版本 | 升级方式 | 验证机器 | 验收状态 |
 | :--- | :--- | :--- | :--- |
-| [`@NEWTAG@`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/@NEWTAG@) Full + Lite | @TESTED@ | 台架主光猫 1 台、从光猫 1 台 | @TESTED@ |
+| [`@NEWTAG@`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/@NEWTAG@) Full + Lite | @TESTED@ | @TESTED@ | @TESTED@ |
 | [`v2026.12.22-9b4cc0b9ba`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.22-9b4cc0b9ba) Full + Lite | 在 `v2026.12.22-689ef5ed57` 上执行 `sysupgrade`，**保留配置** | 台架主光猫 1 台（Full）、从光猫 2 台（Lite，分别接 G7615AV5 和 G100P 主光猫） | ✅ 配置保留，从光猫重新上线，误码 0，2.4G / 5G 名称正确，没有内核告警；完整验收在 `v2026.12.22-689ef5ed57` 上做的，见[第四节第 6 小节](#6-实测记录2026-12-22v20261222-689ef5ed57) |
 | [`v2026.12.15-aae414d`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.15-aae414d) 高大全版 | 在 `v2026.12.14-acfe6cb` 上执行 `sysupgrade`，**保留配置** | 2 台 2025.03 批次 + 安卓 `SO-54C` | ✅ 2/2 台 `zwrt-ppu-selftest --quick` **9/9 PASS**；2.4G+5G 双频并发 `iperf3` + 20 轮秒级重连风暴 `dmesg` 零告警、零 BAID/ZCAM 泄漏 |
 | [`v2026.12.14-acfe6cb`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.14-acfe6cb) 高大全版 | 在已刷 ZWRT（`r38613-272deb42d7`）上执行 `sysupgrade`，**保留配置** | 2 台 2025.03 批次（`rootfs1` / `rootfs2` 各 1 台） | ✅ 2/2 台 `zwrt-ppu-selftest --quick` **9/9 PASS**；原配置完整保留，NPU 行为审计 / Lumen / automount / autosamba 正常 |
