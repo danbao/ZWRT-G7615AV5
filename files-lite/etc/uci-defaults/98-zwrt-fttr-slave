@@ -22,16 +22,7 @@ EOI
 	commit zte_fttr
 EOI
 
-# Zero-touch wired Mesh onboarding (both FTTR fibre and Ethernet ports, wireless backhaul off)
-[ ! -f /etc/config/zte_mesh ] || uci -q batch <<-'EOI'
-	set zte_mesh.global.enabled='1'
-	set zte_mesh.global.role='agent'
-	set zte_mesh.global.onboard_state='unconfigured'
-	set zte_mesh.global.backhaul_mode='wired'
-	set zte_mesh.global.smart_connect='0'
-	set zte_mesh.global.fttr_cascade='0'
-	commit zte_mesh
-EOI
+# Zero-touch Mesh agent: 80-zwrt-zmesh-edition + 91-zmesh-edition (zmesh)
 
 # Tell several slaves apart in the DHCP lease list of the master
 mac=$(tr -d : < /sys/class/net/lan1/address 2>/dev/null | tr "a-f" "A-F")
