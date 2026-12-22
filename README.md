@@ -2,7 +2,7 @@
 
 基于 [fxfall/ZWRT](https://github.com/fxfall/ZWRT)（ImmortalWrt `25.12-SNAPSHOT` + **Linux 7.3** + **ZFP V4.0 全栈硬件加速**），面向 **中国移动 ZTE ZXHN G7615AV5（FTTR 主网关，vid=104，256 MiB SPI-NAND）** 打造的**免拆机纯 Telnet 自动化全分区备份与刷机套件**（另附实验性的 `ZTE-BootWeb` 网页版 U-Boot 恢复台），统一内置 **高大全版（Full，无 iStore）** 预编译固件与全套免拆工具。
 
-> 📦 **固件更新位置**：新固件在 **[ZWRT-Mod 的 Releases](https://github.com/vhu231/ZWRT-Mod/releases)** 发布，并同步到本仓库的 [Releases](https://github.com/vhu231/ZWRT-G7615AV5/releases) 和 [`firmware/`](firmware) 目录，两边是同一份文件。`firmware/` 里现在是 [`@NEWTAG@`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/@NEWTAG@)，更新内容、升级步骤和实测结果都写在它的 Release 说明里。
+> 📦 **固件更新位置**：新固件在 **[ZWRT-Mod 的 Releases](https://github.com/vhu231/ZWRT-Mod/releases)** 发布，并同步到本仓库的 [Releases](https://github.com/vhu231/ZWRT-G7615AV5/releases) 和 [`firmware/`](firmware) 目录，两边是同一份文件。`firmware/` 里现在是 [`v2026.12.23-facb2be91b`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.23-facb2be91b)，更新内容、升级步骤和实测结果都写在它的 Release 说明里。
 >
 > **已经在用 ZWRT 的机器升级**：先升级全部 Lite 从光猫，最后升级主光猫。**建议不保留配置**，从 `v2026.12.21-86eb748cca` 或更早的版本升级时尤其如此（Mesh 从 `zte-meshd` 换成了 `zmesh`）。升级前先备份配置，并记下 PON 的 SN / LOID / 密码、宽带账号和 Wi-Fi 设置；PON 发光总开关默认是**开**，所以升级后先拔着光纤，填好 SN 和 PON 模式再插上。
 
@@ -159,7 +159,7 @@ zte-boot bootweb && reboot
 两台直接用短光纤对接时光太强：实测从光猫收光约 `-6 dBm`，超过 GPON B+ 的过载上限 `-8 dBm`。建议每跳主从之间总衰减 **13～15 dB**（1:8 分光器，或加 10 dB 固定衰减器，使收光落在 `-13 ~ -20 dBm` 最佳区间）。从光猫的收发光可在主光猫 Mesh 拓扑 / 节点卡片、FTTR 概览页与 `ubus call zte.fttr status` 中查看（已自动隐藏无效的 `-40 dBm` 占位值），偏强或弱光时给出分级提示。
 
 ### 3. ZWRT-Mod 与上游 `fxfall/ZWRT` 的区别及上游 PR 进度
-本仓库当前固件 `@NEWTAG@` 由 **[vhu231/ZWRT-Mod](https://github.com/vhu231/ZWRT-Mod)** 编译，标签末尾的 10 位哈希就是所用的提交；它合入到哪个上游提交，见 Release 说明。
+本仓库当前固件 `v2026.12.23-facb2be91b` 由 **[vhu231/ZWRT-Mod](https://github.com/vhu231/ZWRT-Mod)** 编译，标签末尾的 10 位哈希就是所用的提交；它合入到哪个上游提交，见 Release 说明。
 
 我们的改动按主题拆成 PR 提给上游，部分由上游维护者改写成自己的提交合入，原 PR 因此显示为“已关闭”而不是“已合并”。下表是 2026-12-22 的情况，之后的进度见[我们提交的 PR](https://github.com/fxfall/ZWRT/pulls?q=author%3Avhu231)：
 
@@ -217,7 +217,7 @@ zte-boot bootweb && reboot
 | 原厂 G1615：注册、状态和客户端查询、ACD 查询应答 | 通过 |
 | 解绑、恢复自动接入、从光猫重启后恢复 802.11r（G100P 台架） | 通过 |
 
-当前版本 `@NEWTAG@`：@TESTED@
+当前版本 `v2026.12.23-facb2be91b`：2026-12-23 在台架上验收，主光猫 G7615AV5 Full，带 G7615AV5 Lite 和原厂 G1615，全部走硬件转发。主要结果：从光猫上行 917–927、下行 941 Mbit/s；PPPoE 下行 936、上行 771 Mbit/s；主光猫 5G 手机下行 826、上行 652 Mbit/s；手机在三台之间漫游，每次中断 3.1–3.7 秒；重启主光猫和开关 FTTR 后，两台从光猫都自动恢复；自检没有失败项。Lite 不保留配置升级后自动入网在 G100P 台架上通过。Full 不保留配置的首次开机没有在本机上测。完整结果和已知风险见 [Release 说明](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.23-facb2be91b)。
 
 **截至 `v2026.12.22-9b4cc0b9ba` 还没有实测**（之后测过的见上面“当前版本”）：光口 WAN 接运营商 OLT、不保留配置升级后的首次开机和自动入网、Mesh 关着的主光猫升级后管理原厂从光猫、组播硬件转发和运营商 IPTV（有 PON 口的网桥默认打开 IGMP / MLD snooping）、网线接入的 Lite、更换主光猫、换成 `zmesh` 之后的级联、2.5G 口接千兆设备时的速度、BootWeb 布局。
 
@@ -247,7 +247,7 @@ zte-boot bootweb && reboot
 
 | 固件版本 | 升级方式 | 验证机器 | 验收状态 |
 | :--- | :--- | :--- | :--- |
-| [`@NEWTAG@`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/@NEWTAG@) Full + Lite | @TESTED@ | @TESTED@ | @TESTED@ |
+| [`v2026.12.23-facb2be91b`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.23-facb2be91b) Full + Lite | 从本轮测试版执行 `sysupgrade`，**保留配置**；没有测从上一个正式版直接升级 | 台架主光猫 1 台（Full）、从光猫 2 台（Lite，分别接 G7615AV5 和 G100P 主光猫） | ✅ 配置保留（只在 `system` 里多一个标记），从光猫重新上线，误码 0，没有内核告警 |
 | [`v2026.12.22-9b4cc0b9ba`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.22-9b4cc0b9ba) Full + Lite | 在 `v2026.12.22-689ef5ed57` 上执行 `sysupgrade`，**保留配置** | 台架主光猫 1 台（Full）、从光猫 2 台（Lite，分别接 G7615AV5 和 G100P 主光猫） | ✅ 配置保留，从光猫重新上线，误码 0，2.4G / 5G 名称正确，没有内核告警；完整验收在 `v2026.12.22-689ef5ed57` 上做的，见[第四节第 6 小节](#6-实测记录2026-12-22v20261222-689ef5ed57) |
 | [`v2026.12.15-aae414d`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.15-aae414d) 高大全版 | 在 `v2026.12.14-acfe6cb` 上执行 `sysupgrade`，**保留配置** | 2 台 2025.03 批次 + 安卓 `SO-54C` | ✅ 2/2 台 `zwrt-ppu-selftest --quick` **9/9 PASS**；2.4G+5G 双频并发 `iperf3` + 20 轮秒级重连风暴 `dmesg` 零告警、零 BAID/ZCAM 泄漏 |
 | [`v2026.12.14-acfe6cb`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.14-acfe6cb) 高大全版 | 在已刷 ZWRT（`r38613-272deb42d7`）上执行 `sysupgrade`，**保留配置** | 2 台 2025.03 批次（`rootfs1` / `rootfs2` 各 1 台） | ✅ 2/2 台 `zwrt-ppu-selftest --quick` **9/9 PASS**；原配置完整保留，NPU 行为审计 / Lumen / automount / autosamba 正常 |
