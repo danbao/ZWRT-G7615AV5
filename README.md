@@ -15,7 +15,7 @@
 | [Linux / macOS 刷机指南](docs/flashing-linux-macos.md) | `zteOnu` V3 编译/交叉编译、Linux (`nmcli`/`ip`) 与 macOS 网卡配置、**树莓派/无头 Linux 跳板机实操**、全分区备份与一键刷机 |
 | [Windows 刷机指南](docs/flashing-windows.md) | PowerShell 改 MAC 与静态 IP、`.bat` 一键入口（默认模式 `[3]` 传统直刷）、实验性 `ZTE-BootWeb` 流程与常见问题 |
 | [刷后配置、光猫迁移与排障](docs/post-flash-migration.md) | SSH 公钥、Wi-Fi 初始加密、原运营商光猫（GPON/PPPoE/IPv6-PD/硬件桥接）迁移、**关闭默认 DNS 劫持**与 PPPoE/BRAS 排障 |
-| [分区布局、ZTE-BootWeb（实验性）与救砖还原](docs/bootweb-and-recovery.md) | 默认 217 MiB 传统布局与实验性 185 MiB BootWeb 布局对比、SSH 进恢复台、双系统切回/卸载与 3.3V USB-TTL 救砖 |
+| [分区布局、ZTE-BootWeb（实验性）与救砖还原](docs/bootweb-and-recovery.md) | 默认 217 MiB 传统布局与实验性 185 MiB BootWeb 布局对比、SSH 进恢复台、卸载还原与切回风险警告、3.3V USB-TTL 救砖 |
 | [FTTR 主从组网与源码编译](docs/fttr-and-building.md) | Full 主光猫 + Lite 从光猫零配置光纤/有线组网、上游 PR 进度、实测数据、当前版本已知问题与 Linux / WSL 从源码复现编译 |
 
 ---

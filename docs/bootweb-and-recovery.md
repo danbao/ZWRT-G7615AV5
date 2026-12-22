@@ -44,13 +44,10 @@ zte-boot bootweb && reboot
 
 ## 三、双系统切换与彻底还原原厂（BootWeb 布局）
 
-### 1. 临时引导回原厂主系统（保留 ZWRT 与 BootWeb）
-- 在 BootWeb 网页点击 **「引导进入原厂系统（保留 BootWeb）」**；
-- 或在 ZWRT SSH 执行：
-  ```bash
-  zte-boot oem && reboot
-  ```
-- 设备将单次引导进入原厂主系统 `kernel1`；再次重启即回到 ZWRT。
+### 1. 临时引导回原厂主系统：目前不要用
+> ⚠️ **高危警告**：ZWRT 已经装进统一 `ubi` 之后，**不要执行 `zte-boot oem`，也不要点 BootWeb 网页里的「引导进入原厂系统（保留 BootWeb）」**。
+>
+> 原厂 `V3.0.6P3N3` 的启动脚本会把最后 49 MiB（原厂 `plugin_data`）重新格式化，而这一段现在属于 ZWRT 的统一 `ubi`，之后 ZWRT 很可能无法启动。该风险由分析原厂启动脚本得出，尚未在实机验证；其他原厂版本未核查。如需回到原厂，请先按下方第 2 节还原原厂分区。
 
 ### 2. 彻底恢复原厂分区并卸载 BootWeb
 1. `mtd0 ~ mtd7`（含引导、校准及原厂主系统 `kernel1`）未被改动，无需恢复；

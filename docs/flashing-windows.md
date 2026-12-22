@@ -89,6 +89,9 @@ python scripts\flash_g7615av5.py --legacy-initramfs --bind-ip 192.168.1.100 --te
 .\刷入BootWeb恢复台_G7615AV5.bat --skip-backup
 ```
 
+- **BOOT 版本检查**：写 U-Boot 启动参数前（模式 `[1]`/`[2]`/`[3]` 都会），脚本会从备份的 `mtd1_u-boot.bin` 读取 BOOT 版本并打印。目前仅在 `V3.0.6P1N6` 上实测过；其他版本或读不到版本（如使用了 `--skip-backup`）时需输入 `yes` 确认。无人值守运行可加 `--allow-unverified-boot` 跳过确认。
+- **BootWeb 超时诊断**：刷入 BootWeb 后若 75 秒内未上线，脚本会继续探测约 2 分钟；若出现原厂登录页会提示「BootWeb 没接管，原厂已启动」，始终失联时打印排查清单（不再直接抛出堆栈）。
+
 ---
 
 ## 四、刷完恢复网卡
