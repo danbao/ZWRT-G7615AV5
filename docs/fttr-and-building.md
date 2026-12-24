@@ -24,11 +24,11 @@
 ### 2. 光衰
 两台直接用短光纤对接时光太强：实测从光猫收光约 `-6 dBm`，超过 GPON B+ 的过载上限 `-8 dBm`。建议每跳主从之间总衰减 **13～15 dB**（1:8 分光器，或加 10 dB 固定衰减器，使收光落在 `-13 ~ -20 dBm` 最佳区间）。从光猫的收发光可在主光猫 Mesh 拓扑 / 节点卡片、FTTR 概览页与 `ubus call zte.fttr status` 中查看（已自动隐藏无效的 `-40 dBm` 占位值），偏强或弱光时给出分级提示。
 
-### 3. 当前版本（`v2026.12.24-f5ac04dff9`）与上游同步说明
-本仓库当前固件 **`v2026.12.24-f5ac04dff9`** 直接基于 **[vhu231/ZWRT-Mod](https://github.com/vhu231/ZWRT-Mod)** `next@f5ac04dff9` 构建，已合入上游 `fxfall/ZWRT@a73ee058fc`（Linux `7.3.10`）：
-- **Mesh 全面切换至 `zmesh`**：`zte-meshd` / `luci-app-zte-mesh` 替换为 `zmeshd` / `zmesh-agent` / `luci-app-zmesh`，原厂中兴从光猫 RoomPON 管理并入 `zmeshd`（页面迁至「Mesh 网络 → 原厂从光猫」）；支持光纤/网线入网（网线节点需主光猫界面点「允许加入」或打开配对窗口）、可选无线回程（默认关）、从机客户端上报与按频段下发。
-- **核心新增与修复**：合入上游硬件 SQM v6.1、上网审计 `zte-audit` 重写、Prism v3.0、有线/PON 分段卸载（SG/GSO）、IPTV 双 VLAN 支持、G1615 从光猫组播单播化转发、ZX279201 `ffffffff` 兼容与原厂接收配置默认化、Wi-Fi SER 恢复接入上游并修正 5G 下行/丢包问题、首次开机调优仅执行一次，以及 `middle` 分区恢复只读。
-- **历史版本更新日志、实机验收与已知风险**：完整明细自 `v2026.12.23` 起统一维护于 [`changelog/`](../changelog/README.md)（最新版：[`changelog/v2026.12.24-f5ac04dff9.md`](../changelog/v2026.12.24-f5ac04dff9.md)）。
+### 3. 当前版本（`v2026.12.24-77b61fe908`）与上游同步说明
+本仓库当前固件 **`v2026.12.24-77b61fe908`** 直接基于 **[vhu231/ZWRT-Mod](https://github.com/vhu231/ZWRT-Mod)** `next@77b61fe908` 构建，已合入上游 `fxfall/ZWRT@c8f9570536`（Linux `7.3.10`）：
+- **Mesh 全面切换至 `zmesh`**：`zte-meshd` / `luci-app-zte-mesh` 替换为 `zmeshd` / `zmesh-agent` / `luci-app-zmesh`，原厂中兴从光猫 RoomPON 管理并入 `zmeshd`（页面迁至「Mesh 网络 → 原厂从光猫」）；支持光纤/网线入网（网线节点需主光猫界面点「允许加入」或打开配对窗口）、主光猫下发/展示从光猫射频参数、可选无线回程（默认关）、从机客户端上报与按频段下发。
+- **核心新增与修复**：合入上游硬件 SQM v6.1、上网审计 `zte-audit` 重写、Prism v3.0、有线/PON 分段卸载（SG/GSO）、IPTV 双 VLAN 支持、G1615 从光猫组播单播化转发、ZX279201 `ffffffff` 兼容与原厂接收配置默认化、静态 DBA 卡死自愈、Wi-Fi 硬件重排卡死约 4 秒自恢复与 SER 约 1 秒恢复、OLT 重启后卡配置自重注册、首次开机调优仅执行一次，以及 `middle` 分区恢复只读。
+- **历史版本更新日志、实机验收与已知风险**：完整明细自 `v2026.12.23` 起统一维护于 [`changelog/`](../changelog/README.md)（最新版：[`changelog/v2026.12.24-77b61fe908.md`](../changelog/v2026.12.24-77b61fe908.md)）。
 
 > ⚠️ **升级提醒**：从 `v2026.12.21-86eb748cca` 或更早版本升级时，请**先逐台升级全部 Lite 从光猫，再升级主光猫**，并**建议取消勾选保留配置（`sysupgrade -n`）**后重新设置（`v2026.12.19-0f16238734` 及更早的 Lite 必须不保留配置）。
 

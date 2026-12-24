@@ -2,7 +2,7 @@
 
 基于 [fxfall/ZWRT](https://github.com/fxfall/ZWRT) 与 [vhu231/ZWRT-Mod](https://github.com/vhu231/ZWRT-Mod)（ImmortalWrt `25.12-SNAPSHOT` + **Linux 7.3.10** + **ZFP V4.0 全栈硬件加速**），面向 **中国移动 ZTE ZXHN G7615AV5（Combo PON / FTTR 主从网关，vid=104，256 MiB SPI-NAND）** 打造的**跨平台（Linux / macOS / Windows）免拆自动化全分区备份与刷机套件**（另附实验性的 `ZTE-BootWeb` 网页版 U-Boot 恢复台）。
 
-> 📦 **固件与仓库说明**：上游源码与新固件发布见 **[vhu231/ZWRT-Mod](https://github.com/vhu231/ZWRT-Mod/releases)** 与 **[vhu231/ZWRT-G7615AV5](https://github.com/vhu231/ZWRT-G7615AV5)**；本仓库内置经过校验的 `Full`（高大全无 iStore）与 `Lite`（FTTR 从光猫）预编译固件（当前同步至 **`v2026.12.24-f5ac04dff9`**，各版更新日志与实测见 [`changelog/`](changelog/README.md)）及全套免拆工具。
+> 📦 **固件与仓库说明**：上游源码与新固件发布见 **[vhu231/ZWRT-Mod](https://github.com/vhu231/ZWRT-Mod/releases)** 与 **[vhu231/ZWRT-G7615AV5](https://github.com/vhu231/ZWRT-G7615AV5)**；本仓库内置经过校验的 `Full`（高大全无 iStore）与 `Lite`（FTTR 从光猫）预编译固件（当前同步至 **`v2026.12.24-77b61fe908`**，各版更新日志与实测见 [`changelog/`](changelog/README.md)）及全套免拆工具。
 
 > ⚠️ **仅限 ZTE ZXHN G7615AV5（`vid=104`，原厂 `kernel1/2` 各 48 MiB）使用！严禁跨机型刷写！**
 
@@ -17,7 +17,7 @@
 | [刷后配置、光猫迁移与排障](docs/post-flash-migration.md) | SSH 公钥、Wi-Fi 初始加密、原运营商光猫（GPON/PPPoE/IPv6-PD/硬件桥接）迁移、**关闭默认 DNS 劫持**与 PPPoE/BRAS 排障 |
 | [分区布局、ZTE-BootWeb（实验性）与救砖还原](docs/bootweb-and-recovery.md) | 默认 217 MiB 传统布局与实验性 185 MiB BootWeb 布局对比、`middle` 分区只读说明、卸载还原与切回风险警告、3.3V USB-TTL 救砖 |
 | [FTTR 主从组网与源码编译](docs/fttr-and-building.md) | Full 主光猫 + Lite 从光猫零配置光纤/有线组网（`zmesh`）、Honk 精简加固版说明与 Linux / WSL 从源码复现编译 |
-| [历史版本更新日志](changelog/README.md) | 各预编译版本的改动明细、实机验收记录、升级步骤与已知风险（最新：[`v2026.12.24-f5ac04dff9`](changelog/v2026.12.24-f5ac04dff9.md)） |
+| [历史版本更新日志](changelog/README.md) | 各预编译版本的改动明细、实机验收记录、升级步骤与已知风险（最新：[`v2026.12.24-77b61fe908`](changelog/v2026.12.24-77b61fe908.md)） |
 
 ---
 
@@ -29,7 +29,7 @@
 | **Honk 精简加固版** *(自编译 / CI 配方)* | 主光猫 / 精简低攻击面 + `honk` | SquashFS XZ (`1 MiB`) | 基于 Full 移除 Samba4 / vsftpd / CIFS / UPnP / OpenVPN / Prism / FlowProxy / Lumen / WinBox 等服务；开启内核内建 BTF，内置 `honk`（+ `doona` UI）、`Tailscale`、`Vantage` 主题与仪表盘（+ `Argon`），保留 IPTV / Diskman（关 Btrfs）/ `vlmcsd` / BBR / HTTPS LuCI / 运维 CLI；详见 [源码编译与部署说明](docs/fttr-and-building.md) |
 | **Lite 版 (`Lite`)** | FTTR 从光猫（或极简 AP/节点） | SquashFS XZ (`1 MiB`) | 硬件加速、Wi-Fi 6、PON、`zte-fttrd`、`zmesh-agent`、`luci-app-zmesh`、LuCI、`TTYD`、`usteer`、`iperf3`/`htop`/`curl`、ZRAM；首次开机默认作为 Mesh 子节点（agent），光纤接入自动入网，网线接入需在主光猫界面点「允许加入」或打开配对窗口 |
 
-> Full 首次开机默认打开 FTTR 口的 mini-OLT（主光猫），并默认作为 `zmesh` 控制器（`80-zwrt-zmesh-edition`）；Lite 默认作为 `zmesh` 子节点。Full / Lite / Honk 均已移除 `cpufreq` / `luci-app-cpufreq`（ZX279133 手动调频可能导致重启循环，见 [#8](https://github.com/vhu231/ZWRT-G7615AV5/issues/8)）。从 `v2026.12.21-86eb748cca` 或更早版本升级时**建议先升级全部 Lite 再升级主光猫，且不保留配置**，详见 [`changelog/v2026.12.24-f5ac04dff9.md`](changelog/v2026.12.24-f5ac04dff9.md)。
+> Full 首次开机默认打开 FTTR 口的 mini-OLT（主光猫），并默认作为 `zmesh` 控制器（`80-zwrt-zmesh-edition`）；Lite 默认作为 `zmesh` 子节点。Full / Lite / Honk 均已移除 `cpufreq` / `luci-app-cpufreq`（ZX279133 手动调频可能导致重启循环，见 [#8](https://github.com/vhu231/ZWRT-G7615AV5/issues/8)）。从 `v2026.12.21-86eb748cca` 或更早版本升级时**建议先升级全部 Lite 再升级主光猫，且不保留配置**，详见 [`changelog/v2026.12.24-77b61fe908.md`](changelog/v2026.12.24-77b61fe908.md)。
 
 ### 分区布局与刷机架构
 - **默认推荐：传统两阶段直刷布局（模式 `[3]`，217 MiB UBI）**：先通过免防火墙出站直推完成全分区备份（`mtd1`~`mtd11`，CRC32 + SHA-256 校验，请妥善保存），再写入 `initramfs.itb` 引导并 `ubiformat` + `sysupgrade -n`，最终布局为 `kernel @ 0x01700000`（16 MiB）+ `ubi @ 0x02700000`（217 MiB）。原厂 `kernel1/2`、`osgi1/2`、`plugin_data` 会被覆盖；之后直接 LuCI / SSH 在线 `sysupgrade`，回原厂需通过 TTL 写回备份。
