@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag, e.g. v2026.12.17 (notes read from .github/release-notes/<tag>.md)'
+        description: 'Release tag, e.g. v2026.12.17 (short text from .github/release-notes/<tag>.md, full changelog in changelog/<tag>.md)'
         required: true
         type: string
 
@@ -41,6 +41,7 @@ jobs:
         run: |
           NOTES=".github/release-notes/${TAG}.md"
           test -f "$NOTES"
+          test -f "changelog/${TAG}.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release_assets/* --clobber
           else

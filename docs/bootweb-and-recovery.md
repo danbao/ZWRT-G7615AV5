@@ -38,6 +38,8 @@ zte-boot bootweb && reboot
 
 约 20~25 秒后访问 `http://192.168.1.1/`。
 
+> ⚠️ **这条命令只在 `v2026.12.23-5320e025e0` 及更早的固件里有效**：之后的固件和上游一致，把 `middle` 分区设为只读，防止误擦。`zte-boot status` 照常可用，但 `zte-boot owrt` / `bootweb` / `oem` 和 `zte-boot update-bootweb` 会因为打不开分区而失败，不能再从 ZWRT 里切换到恢复台或更新 BootWeb。
+
 > ⚠️ **按键进恢复台目前不可用**：本仓库已发布的 `tools/bootweb-g7615av5.uImage` 里，按键检测入口是一个直接返回"未按下"的空函数，所以按住 `WiFi`、`LED` 或 `Reset` 键插电都**进不了** BootWeb（旧版文档写的按键方法不成立）。修好按键入口的版本验证后会随新版发布并更新这里；在此之前，ZWRT 起不来时只能用 TTL 串口处理（见第四节）。
 
 ---

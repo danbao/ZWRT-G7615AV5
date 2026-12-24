@@ -3,10 +3,11 @@
 #  1. Support online `sysupgrade` on BootWeb's unified 185 MiB UBI layout
 #     (where FIT kernel lives in `ubi0:kernel` alongside `ubi0:rootfs` and
 #     `ubi0:rootfs_data`, while OEM `kernel1` @ 0x01700000 is hidden/preserved).
-#  2. Allow read-write access ONLY to `partition@1100000` (`middle`) in
-#     `zx279133-zte-g7615av5.dts` (keeping `u-boot`, `others`, `parameter tags`,
-#     `wlan`, `usercfg` strictly `read-only;`) so userland `zte-boot` can switch
-#     next-boot mode (`owrt` / `bootweb` / `oem`) and update BootWeb.
+#  2. Keep `partition@1100000` (`middle`) in `zx279133-zte-g7615av5.dts`
+#     `read-only;`, as upstream has it. Earlier versions of this script removed
+#     the property, so a reused build tree may still hold a writable copy: put
+#     it back there. `zte-boot status` still works; `zte-boot owrt|bootweb|oem`
+#     and `update-bootweb` cannot write from the running system.
 #  3. When `--with-userland` is passed, cross-compile `tools/zte_boot.c` into
 #     `$BUILD_DIR/files/usr/sbin/zte-boot` (with symlink `zx_bootweb_ctl`).
 set -euo pipefail
@@ -23,7 +24,7 @@ fi
 BUILD_ROOT="${1:-.}"
 cd "$BUILD_ROOT"
 
-echo "[*] Applying ZTE-BootWeb unified-UBI sysupgrade & middle-partition RW support"
+echo "[*] Applying ZTE-BootWeb unified-UBI sysupgrade & read-only middle partition"
 python3 - <<'PY'
 from pathlib import Path
 
@@ -71,14 +72,14 @@ else:
 dts_candidates = [Path("target/linux/zte/files/arch/arm64/boot/dts/zte/zx279133-zte-g7615av5.dts")]
 dts_candidates.extend(Path(".").glob("build_dir/target-*/linux-zte_zx279133/linux-*/arch/arm64/boot/dts/zte/zx279133-zte-g7615av5.dts"))
 
-old_mid = (
+ro_mid = (
     '\t\t\tpartition@1100000 {\n'
     '\t\t\t\tlabel = "middle";\n'
     '\t\t\t\treg = <0x01100000 0x00600000>;\n'
     '\t\t\t\tread-only;\n'
     '\t\t\t};'
 )
-new_mid = (
+rw_mid = (
     '\t\t\tpartition@1100000 {\n'
     '\t\t\t\tlabel = "middle";\n'
     '\t\t\t\treg = <0x01100000 0x00600000>;\n'
@@ -90,13 +91,13 @@ for dp in dts_candidates:
     if not dp.is_file():
         continue
     s = dp.read_text(encoding="utf-8")
-    if old_mid in s:
-        s = s.replace(old_mid, new_mid, 1)
+    if ro_mid in s:
+        print("  [=] middle partition is read-only in", dp)
+    elif rw_mid in s:
+        s = s.replace(rw_mid, ro_mid, 1)
         dp.write_text(s, encoding="utf-8")
         changed_dts = True
-        print("  [+] Enabled RW on middle partition in", dp)
-    elif new_mid in s:
-        print("  [=] middle partition already RW in", dp)
+        print("  [+] Restored read-only on middle partition in", dp)
     else:
         raise SystemExit(f"Could not find partition@1100000 in {dp}")
 
