@@ -6,18 +6,26 @@ on:
       honk_git_tag:
         description: 'daeuniverse/honk release tag'
         required: false
-        default: 'v0.1.0-beta.7'
+        default: 'v0.1.0-beta.8'
         type: string
       honk_version:
         description: 'honk apk package version'
         required: false
-        default: '0.1.0_beta7'
+        default: '0.1.0_beta8'
         type: string
       honk_prebuilt:
         description: 'Use official prebuilt aarch64-musl honk-core binary (skip Rust compilation)'
         required: false
         default: true
         type: boolean
+      honk_prebuilt_variant:
+        description: 'Prebuilt honk-core allocator variant (stock-full = lower RSS peak on 512MB ONT, full = jemalloc)'
+        required: false
+        default: 'stock-full'
+        type: choice
+        options:
+          - stock-full
+          - full
       tailscale_prebuilt:
         description: 'Use official prebuilt arm64 static Tailscale binaries (skip Go compilation)'
         required: false
@@ -128,7 +136,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: zwrt/dl
-          key: zwrt-dl-g7615av5-v2-${{ hashFiles('zwrt/feeds.conf.default') }}-${{ inputs.honk_git_tag }}-${{ inputs.tailscale_version || 'feed' }}
+          key: zwrt-dl-g7615av5-v2-${{ hashFiles('zwrt/feeds.conf.default') }}-${{ inputs.honk_git_tag }}-${{ inputs.honk_prebuilt_variant || 'stock-full' }}-${{ inputs.tailscale_version || 'feed' }}
           restore-keys: |
             zwrt-dl-g7615av5-v2-${{ hashFiles('zwrt/feeds.conf.default') }}-
             zwrt-dl-g7615av5-
@@ -183,6 +191,7 @@ jobs:
           HONK_GIT_TAG: ${{ inputs.honk_git_tag }}
           HONK_VERSION: ${{ inputs.honk_version }}
           HONK_PREBUILT: ${{ inputs.honk_prebuilt == false && '0' || '1' }}
+          HONK_PREBUILT_VARIANT: ${{ inputs.honk_prebuilt_variant || 'stock-full' }}
           TAILSCALE_PREBUILT: ${{ inputs.tailscale_prebuilt == false && '0' || '1' }}
           TAILSCALE_VERSION: ${{ inputs.tailscale_version }}
           VANTAGE_REF: ${{ inputs.vantage_ref }}
@@ -241,10 +250,23 @@ jobs:
           retention-days: 7
 
       - name: Verify BTF kernel, slot limits & package manifest
+        env:
+          HONK_GIT_TAG: ${{ inputs.honk_git_tag }}
+          HONK_PREBUILT: ${{ inputs.honk_prebuilt == false && '0' || '1' }}
+          HONK_PREBUILT_VARIANT: ${{ inputs.honk_prebuilt_variant || 'stock-full' }}
         run: |
           set -euo pipefail
           MANIFEST="release_assets/zwrt-g7615av5-honk.manifest"
           SYSUPGRADE="release_assets/zwrt-g7615av5-honk-squashfs-sysupgrade.bin"
+
+          if [ "${HONK_PREBUILT}" = "1" ]; then
+            EXPECTED_HONK_TARBALL="zwrt/dl/honk-core-${HONK_GIT_TAG}-aarch64-unknown-linux-musl-${HONK_PREBUILT_VARIANT}.tar.gz"
+            [ -f "$EXPECTED_HONK_TARBALL" ] || {
+              echo "::error::Expected prebuilt honk tarball missing: ${EXPECTED_HONK_TARBALL}"
+              exit 1
+            }
+            echo "[+] Verified prebuilt honk tarball: ${EXPECTED_HONK_TARBALL}"
+          fi
 
           grep -q '^CONFIG_KERNEL_DEBUG_INFO_BTF=y$' zwrt/.config || {
             echo "::error::CONFIG_KERNEL_DEBUG_INFO_BTF=y missing from zwrt/.config"
@@ -352,7 +374,7 @@ jobs:
             echo "### ZWRT G7615AV5 Honk Hardened Build Summary"
             echo ""
             echo "- Upstream: \`vhu231/ZWRT-Mod@next\` (\`${UPSTREAM_SHA}\`: ${UPSTREAM_MSG})"
-            echo "- honk: \`${{ inputs.honk_git_tag }}\` (\`${{ inputs.honk_version }}\`, prebuilt=\`${{ inputs.honk_prebuilt == false && 'false' || 'true' }}\`), tailscale prebuilt=\`${{ inputs.tailscale_prebuilt == false && 'false' || 'true' }}\`, Vantage: \`${{ inputs.vantage_ref }}\`"
+            echo "- honk: \`${{ inputs.honk_git_tag }}\` (\`${{ inputs.honk_version }}\`, prebuilt=\`${{ inputs.honk_prebuilt == false && 'false' || 'true' }}\`, variant=\`${HONK_PREBUILT_VARIANT}\`), tailscale prebuilt=\`${{ inputs.tailscale_prebuilt == false && 'false' || 'true' }}\`, Vantage: \`${{ inputs.vantage_ref }}\`"
             echo "- Kernel \`.BTF\` section: verified (\`CONFIG_DEBUG_INFO_BTF=y\`)"
             echo "- Sysupgrade image size: \`${SYSUPGRADE_SIZE}\` bytes (${PKG_COUNT} packages)"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -433,7 +455,7 @@ jobs:
           ## ZWRT for ZTE ZXHN G7615AV5 - Honk Hardened (${TAG})
 
           - **源码**：\`vhu231/ZWRT-Mod@next\` (\`${UPSTREAM_SHA}\`: ${UPSTREAM_MSG})
-          - **版本定位**：精简安全加固主光猫配方（开启内核内建 BTF，内置 \`honk\` \`${{ inputs.honk_git_tag }}\` + \`doona\` UI、\`Tailscale\`、\`Vantage\` 主题与仪表盘 + \`Argon\`、IPTV、Diskman、\`vlmcsd\`、BBR、HTTPS LuCI；移除 Samba4 / vsftpd / UPnP / OpenVPN / Prism / FlowProxy / Lumen / WinBox 等组件）
+          - **版本定位**：精简安全加固主光猫配方（开启内核内建 BTF，内置 \`honk\` \`${{ inputs.honk_git_tag }}\`（\`${{ inputs.honk_prebuilt == false && 'source' || inputs.honk_prebuilt_variant || 'stock-full' }}\`）+ \`doona\` UI、\`Tailscale\`、\`Vantage\` 主题与仪表盘 + \`Argon\`、IPTV、Diskman、\`vlmcsd\`、BBR、HTTPS LuCI；移除 Samba4 / vsftpd / UPnP / OpenVPN / Prism / FlowProxy / Lumen / WinBox 等组件）
           EOF
           )
           if gh release view "${TAG}" >/dev/null 2>&1; then

@@ -24,10 +24,10 @@
 #   HONK_PKGS_SRC         local checkout of daeuniverse/openwrt-packages (optional)
 #   HONK_REPO             daeuniverse/honk URL
 #   HONK_SRC_LOCAL        local checkout of daeuniverse/honk (optional; implies HONK_PREBUILT=0)
-#   HONK_GIT_TAG          honk git tag (default v0.1.0-beta.7)
-#   HONK_VERSION          honk apk version (default 0.1.0_beta7)
+#   HONK_GIT_TAG          honk git tag (default v0.1.0-beta.8)
+#   HONK_VERSION          honk apk version (default 0.1.0_beta8)
 #   HONK_PREBUILT         1 = use official aarch64-musl honk-core release binary (default: 1)
-#   HONK_PREBUILT_VARIANT full (jemalloc, default) or stock-full (stock malloc)
+#   HONK_PREBUILT_VARIANT stock-full (stock malloc, default) or full (jemalloc)
 #   TAILSCALE_PREBUILT    1 = use official arm64 static Tailscale binaries (default: 1)
 #   TAILSCALE_VERSION     override prebuilt Tailscale version (default: match feeds/packages)
 #   VANTAGE_REPO          anothaDev/luci-theme-vantage URL
@@ -49,10 +49,10 @@ HONK_PKGS_REPO="${HONK_PKGS_REPO:-https://github.com/daeuniverse/openwrt-package
 HONK_PKGS_SRC="${HONK_PKGS_SRC:-}"
 HONK_REPO="${HONK_REPO:-https://github.com/daeuniverse/honk.git}"
 HONK_SRC_LOCAL="${HONK_SRC_LOCAL:-}"
-HONK_GIT_TAG="${HONK_GIT_TAG:-v0.1.0-beta.7}"
-HONK_VERSION="${HONK_VERSION:-0.1.0_beta7}"
+HONK_GIT_TAG="${HONK_GIT_TAG:-v0.1.0-beta.8}"
+HONK_VERSION="${HONK_VERSION:-0.1.0_beta8}"
 HONK_PREBUILT="${HONK_PREBUILT:-1}"
-HONK_PREBUILT_VARIANT="${HONK_PREBUILT_VARIANT:-full}"
+HONK_PREBUILT_VARIANT="${HONK_PREBUILT_VARIANT:-stock-full}"
 TAILSCALE_PREBUILT="${TAILSCALE_PREBUILT:-1}"
 TAILSCALE_VERSION="${TAILSCALE_VERSION:-}"
 VANTAGE_REPO="${VANTAGE_REPO:-https://github.com/anothaDev/luci-theme-vantage.git}"
