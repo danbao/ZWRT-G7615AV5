@@ -71,11 +71,12 @@ build_honk() {
     || zwrt_die "Failed to update +vmlinux-btf dependency in package/daeuniverse/honk/Makefile"
 
   if [ "$use_honk_prebuilt" -eq 1 ]; then
-    local honk_asset honk_release_base honk_sha honk_tarball honk_tmp
-    case "${HONK_PREBUILT_VARIANT:-full}" in
+    local honk_variant honk_asset honk_release_base honk_sha honk_tarball honk_tmp
+    honk_variant="${HONK_PREBUILT_VARIANT:-stock-full}"
+    case "$honk_variant" in
       full)       honk_asset="honk-core-${HONK_GIT_TAG}-aarch64-unknown-linux-musl-full.tar.gz" ;;
       stock-full) honk_asset="honk-core-${HONK_GIT_TAG}-aarch64-unknown-linux-musl-stock-full.tar.gz" ;;
-      *) zwrt_die "Unsupported HONK_PREBUILT_VARIANT='${HONK_PREBUILT_VARIANT}' (expected 'full' or 'stock-full')" ;;
+      *) zwrt_die "Unsupported HONK_PREBUILT_VARIANT='${honk_variant}' (expected 'full' or 'stock-full')" ;;
     esac
     honk_release_base="https://github.com/daeuniverse/honk/releases/download/${HONK_GIT_TAG}"
     echo "[*] Using official prebuilt honk-core (${honk_asset}); skipping Rust toolchain & compilation"
@@ -103,13 +104,13 @@ build_honk() {
     [ -n "$honk_lic" ] && [ -f "$honk_lic" ] || zwrt_die "LICENSE missing from ${honk_asset}"
 
     readelf -h "$honk_bin" | grep -q 'AArch64' || zwrt_die "${honk_asset} honk-core is not an AArch64 ELF"
-    grep -aq "$HONK_GIT_TAG" "$honk_bin" || zwrt_die "${honk_asset} honk-core does not embed version ${HONK_GIT_TAG}"
+    grep -aq "${HONK_GIT_TAG#v}" "$honk_bin" || zwrt_die "${honk_asset} honk-core does not embed version ${HONK_GIT_TAG}"
     grep -aq 'index.html' "$honk_bin" || zwrt_die "${honk_asset} honk-core does not embed doona UI"
 
     install -m 0755 "$honk_bin" "$BUILD_DIR/package/daeuniverse/honk/src/honk-core"
     install -m 0644 "$honk_lic" "$BUILD_DIR/package/daeuniverse/honk/src/LICENSE"
     rm -rf "$honk_tmp"
-    echo "[+] Verified prebuilt honk-core (${HONK_GIT_TAG}, AArch64 static musl, embedded doona UI)"
+    echo "[+] Verified prebuilt honk-core (${HONK_GIT_TAG}, variant=${honk_variant}, AArch64 static musl, embedded doona UI)"
 
     python3 - "$BUILD_DIR/package/daeuniverse/honk/Makefile" <<'PYHONK'
 import re, sys

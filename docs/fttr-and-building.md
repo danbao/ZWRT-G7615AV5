@@ -70,7 +70,7 @@ wsl -u root -- bash scripts/wsl_build_g7615av5.sh
 
 也可以在 GitHub Actions 手动触发 **`Build ZWRT G7615AV5 (Honk Hardened)`** 工作流（[`build-zwrt-g7615av5-honk.yml`](../.github/workflows/build-zwrt-g7615av5-honk.yml)）在云端构建。
 
-> 可用环境变量：`ZWRT_SRC`（使用本地源码树）、`BUILD_DIR`、`BUILD_USER`、`JOBS`、`SKIP_DEPS=1`，以及 Honk 配方专属的 `HONK_GIT_TAG`、`HONK_VERSION`、`VANTAGE_REF`、`HONK_PKGS_SRC`、`HONK_SRC_LOCAL`、`VANTAGE_SRC`（详见 [`scripts/wsl_build_common.sh`](../scripts/wsl_build_common.sh)）。
+> 可用环境变量：`ZWRT_SRC`（使用本地源码树）、`BUILD_DIR`、`BUILD_USER`、`JOBS`、`SKIP_DEPS=1`，以及 Honk 配方专属的 `HONK_GIT_TAG`（默认 `v0.1.0-beta.8`）、`HONK_VERSION`（默认 `0.1.0_beta8`）、`HONK_PREBUILT`（默认 `1` 使用官方 musl 预编译包）、`HONK_PREBUILT_VARIANT`（默认 `stock-full` 系统分配器，压低 512 MiB 光猫 RSS 峰值；追求更高吞吐可设为 `full` 使用 `jemalloc`）、`TAILSCALE_PREBUILT`、`TAILSCALE_VERSION`、`VANTAGE_REF`、`HONK_PKGS_SRC`、`HONK_SRC_LOCAL`、`VANTAGE_SRC`（详见 [`scripts/wsl_build_common.sh`](../scripts/wsl_build_common.sh)）。
 
 ---
 
