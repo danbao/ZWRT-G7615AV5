@@ -26,16 +26,6 @@ on:
         options:
           - stock-full
           - full
-      tailscale_prebuilt:
-        description: 'Use official prebuilt arm64 static Tailscale binaries (skip Go compilation)'
-        required: false
-        default: true
-        type: boolean
-      tailscale_version:
-        description: 'Override prebuilt Tailscale version (empty = match feeds/packages)'
-        required: false
-        default: ''
-        type: string
       vantage_ref:
         description: 'anothaDev/luci-theme-vantage git ref'
         required: false
@@ -136,7 +126,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: zwrt/dl
-          key: zwrt-dl-g7615av5-v2-${{ hashFiles('zwrt/feeds.conf.default') }}-${{ inputs.honk_git_tag }}-${{ inputs.honk_prebuilt_variant || 'stock-full' }}-${{ inputs.tailscale_version || 'feed' }}
+          key: zwrt-dl-g7615av5-v2-${{ hashFiles('zwrt/feeds.conf.default') }}-${{ inputs.honk_git_tag }}-${{ inputs.honk_prebuilt_variant || 'stock-full' }}
           restore-keys: |
             zwrt-dl-g7615av5-v2-${{ hashFiles('zwrt/feeds.conf.default') }}-
             zwrt-dl-g7615av5-
@@ -192,8 +182,6 @@ jobs:
           HONK_VERSION: ${{ inputs.honk_version }}
           HONK_PREBUILT: ${{ inputs.honk_prebuilt == false && '0' || '1' }}
           HONK_PREBUILT_VARIANT: ${{ inputs.honk_prebuilt_variant || 'stock-full' }}
-          TAILSCALE_PREBUILT: ${{ inputs.tailscale_prebuilt == false && '0' || '1' }}
-          TAILSCALE_VERSION: ${{ inputs.tailscale_version }}
           VANTAGE_REF: ${{ inputs.vantage_ref }}
           CCACHE_MATCHED_KEY: ${{ steps.cache-ccache.outputs.cache-matched-key }}
         run: |
@@ -303,11 +291,8 @@ jobs:
             luci-app-honk
             luci-lib-daeuniverse
             vmlinux-btf-builtin
-            tailscale
-            luci-app-tailscale-community
             luci-theme-vantage
             luci-app-vantage
-            luci-app-vantage-tailscale
             luci-theme-argon
             luci-ssl-openssl
             luci-app-zte-iptv
@@ -333,6 +318,9 @@ jobs:
           done
 
           FORBIDDEN_PKGS=(
+            tailscale
+            luci-app-tailscale-community
+            luci-app-vantage-tailscale
             luci-app-prism
             luci-app-flowproxy
             luci-app-lumen
@@ -374,7 +362,7 @@ jobs:
             echo "### ZWRT G7615AV5 Honk Hardened Build Summary"
             echo ""
             echo "- Upstream: \`vhu231/ZWRT-Mod@next\` (\`${UPSTREAM_SHA}\`: ${UPSTREAM_MSG})"
-            echo "- honk: \`${{ inputs.honk_git_tag }}\` (\`${{ inputs.honk_version }}\`, prebuilt=\`${{ inputs.honk_prebuilt == false && 'false' || 'true' }}\`, variant=\`${HONK_PREBUILT_VARIANT}\`), tailscale prebuilt=\`${{ inputs.tailscale_prebuilt == false && 'false' || 'true' }}\`, Vantage: \`${{ inputs.vantage_ref }}\`"
+            echo "- honk: \`${{ inputs.honk_git_tag }}\` (\`${{ inputs.honk_version }}\`, prebuilt=\`${{ inputs.honk_prebuilt == false && 'false' || 'true' }}\`, variant=\`${HONK_PREBUILT_VARIANT}\`), Vantage: \`${{ inputs.vantage_ref }}\`"
             echo "- Kernel \`.BTF\` section: verified (\`CONFIG_DEBUG_INFO_BTF=y\`)"
             echo "- Sysupgrade image size: \`${SYSUPGRADE_SIZE}\` bytes (${PKG_COUNT} packages)"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -455,7 +443,7 @@ jobs:
           ## ZWRT for ZTE ZXHN G7615AV5 - Honk Hardened (${TAG})
 
           - **源码**：\`vhu231/ZWRT-Mod@next\` (\`${UPSTREAM_SHA}\`: ${UPSTREAM_MSG})
-          - **版本定位**：精简安全加固主光猫配方（开启内核内建 BTF，内置 \`honk\` \`${{ inputs.honk_git_tag }}\`（\`${{ inputs.honk_prebuilt == false && 'source' || inputs.honk_prebuilt_variant || 'stock-full' }}\`）+ \`doona\` UI、\`Tailscale\`、\`Vantage\` 主题与仪表盘 + \`Argon\`、IPTV、Diskman、\`vlmcsd\`、BBR、HTTPS LuCI；移除 Samba4 / vsftpd / UPnP / OpenVPN / Prism / FlowProxy / Lumen / WinBox 等组件）
+          - **版本定位**：精简安全加固主光猫配方（开启内核内建 BTF，内置 \`honk\` \`${{ inputs.honk_git_tag }}\`（\`${{ inputs.honk_prebuilt == false && 'source' || inputs.honk_prebuilt_variant || 'stock-full' }}\`）+ \`doona\` UI、\`Vantage\` 主题与仪表盘 + \`Argon\`、IPTV、Diskman、\`vlmcsd\`、BBR、HTTPS LuCI；移除 Samba4 / vsftpd / UPnP / OpenVPN / Prism / FlowProxy / Lumen / WinBox 等组件）
           EOF
           )
           if gh release view "${TAG}" >/dev/null 2>&1; then

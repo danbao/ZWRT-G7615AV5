@@ -26,7 +26,7 @@
 | 版本 | 适用场景 | 压缩参数 | 核心特性与内置软件 |
 | :--- | :--- | :--- | :--- |
 | **高大全版 (`Full`)** | 主光猫 / 一步到位日常主力（无 iStore） | SquashFS XZ (`1 MiB`) | ZFP V4.0 全栈硬件加速 + MT7916 Wi-Fi 6 & WOE + Combo PON + FTTR (`zte-fttrd`) + `zmesh`（含原厂中兴从光猫 RoomPON 管理）+ `Design` / `Argon` / `WinBox` 多主题 + `zte-boot` + IPTV / SQM v6.1 / Prism v3.0 / FlowProxy / FWUpdate / Diskman / Samba4 / CIFS / VSFTPD / FileTransfer / TTYD / DDNS / UPnP / WOL / usteer / OpenVPN Server（`kmod-npu-tun`）/ NPU 审计 / Lumen / USB 自动挂载与共享 / ZRAM `lzo-rle` |
-| **Honk 精简加固版** *(自编译 / CI 配方)* | 主光猫 / 精简低攻击面 + `honk` | SquashFS XZ (`1 MiB`) | 基于 Full 移除 Samba4 / vsftpd / CIFS / UPnP / OpenVPN / Prism / FlowProxy / Lumen / WinBox 等服务；开启内核内建 BTF，内置 `honk`（+ `doona` UI）、`Tailscale`、`Vantage` 主题与仪表盘（+ `Argon`），保留 IPTV / Diskman（关 Btrfs）/ `vlmcsd` / BBR / HTTPS LuCI / 运维 CLI；详见 [源码编译与部署说明](docs/fttr-and-building.md) |
+| **Honk 精简加固版** *(自编译 / CI 配方)* | 主光猫 / 精简低攻击面 + `honk` | SquashFS XZ (`1 MiB`) | 基于 Full 移除 Samba4 / vsftpd / CIFS / UPnP / OpenVPN / Prism / FlowProxy / Lumen / WinBox 等服务；开启内核内建 BTF，内置 `honk`（+ `doona` UI）、`Vantage` 主题与仪表盘（+ `Argon`），保留 IPTV / Diskman（关 Btrfs）/ `vlmcsd` / BBR / HTTPS LuCI / 运维 CLI；详见 [源码编译与部署说明](docs/fttr-and-building.md) |
 | **Lite 版 (`Lite`)** | FTTR 从光猫（或极简 AP/节点） | SquashFS XZ (`1 MiB`) | 硬件加速、Wi-Fi 6、PON、`zte-fttrd`、`zmesh-agent`、`luci-app-zmesh`、LuCI、`TTYD`、`usteer`、`iperf3`/`htop`/`curl`、ZRAM；首次开机默认作为 Mesh 子节点（agent），光纤接入自动入网，网线接入需在主光猫界面点「允许加入」或打开配对窗口 |
 
 > Full 首次开机默认打开 FTTR 口的 mini-OLT（主光猫），并默认作为 `zmesh` 控制器（`80-zwrt-zmesh-edition`）；Lite 默认作为 `zmesh` 子节点。Full / Lite / Honk 均已移除 `cpufreq` / `luci-app-cpufreq`（ZX279133 手动调频可能导致重启循环，见 [#8](https://github.com/vhu231/ZWRT-G7615AV5/issues/8)）。从 `v2026.12.21-86eb748cca` 或更早版本升级时**建议先升级全部 Lite 再升级主光猫，且不保留配置**，详见 [`changelog/v2026.12.24-77b61fe908.md`](changelog/v2026.12.24-77b61fe908.md)。
@@ -87,7 +87,7 @@
 - [Septrum101/zteOnu](https://github.com/Septrum101/zteOnu) — 中兴光猫 `webFac` V3 开 Telnet 工具
 - [LianZiZhou/luci-theme-winbox](https://github.com/LianZiZhou/luci-theme-winbox) — WinBox 多窗口桌面主题
 - [daeuniverse/honk](https://github.com/daeuniverse/honk) & [daeuniverse/openwrt-packages](https://github.com/daeuniverse/openwrt-packages) — eBPF 透明代理引擎（含内置 `doona` UI）与 OpenWrt 打包配方
-- [anothaDev/luci-theme-vantage](https://github.com/anothaDev/luci-theme-vantage) — Vantage LuCI 主题、实时网络仪表盘与 Tailscale 磁贴
+- [anothaDev/luci-theme-vantage](https://github.com/anothaDev/luci-theme-vantage) — Vantage LuCI 主题与实时网络仪表盘
 
 ### 许可证说明（License）
 - **本仓库原创脚本、辅助工具源码与文档（`scripts/`、`tools/mtd_flash.c`、`tools/zte_boot.c`、`*.bat`、`docs/`、`README.md`）** 采用 **[MIT License](LICENSE)** 开源。
