@@ -48,14 +48,14 @@
 | 配方脚本 | 输出位置 | 定位与主要组件差异 |
 | :--- | :--- | :--- |
 | `scripts/wsl_build_g7615av5_full.sh` | `firmware/` | **Full 高大全版**（FTTR 主光猫；含 Prism / FlowProxy / Lumen / Samba4 / vsftpd / UPnP / OpenVPN / DDNS / WOL / FileTransfer / WinBox + Argon） |
-| `scripts/wsl_build_g7615av5_honk.sh` | `firmware/honk/` | **Honk 精简加固版**（FTTR 主光猫低攻击面配方；开启内核内建 BTF，内置 `honk` + `doona`、`Tailscale`、`Vantage` 主题/仪表盘 + `Argon`，保留 IPTV / Diskman（关 Btrfs）/ `vlmcsd` / BBR / HTTPS LuCI / 运维 CLI；剔除 Samba4 / vsftpd / CIFS / UPnP / OpenVPN / Prism / FlowProxy / Lumen / FileTransfer / WinBox / DDNS / WOL / Ramfree / `zte-audit`） |
+| `scripts/wsl_build_g7615av5_honk.sh` | `firmware/honk/` | **Honk 精简加固版**（FTTR 主光猫低攻击面配方；开启内核内建 BTF，内置 `honk` + `doona`、`Vantage` 主题/仪表盘 + `Argon`，保留 IPTV / Diskman（关 Btrfs）/ `vlmcsd` / BBR / HTTPS LuCI / 运维 CLI；剔除 Samba4 / vsftpd / CIFS / UPnP / OpenVPN / Prism / FlowProxy / Lumen / FileTransfer / WinBox / DDNS / WOL / Ramfree / `zte-audit`） |
 | `scripts/wsl_build_g7615av5_lite.sh` | `firmware/lite/` | **Lite 版**（FTTR 从光猫 / 极简纯路由；仅核心转发、基础运维与默认主题） |
 | `scripts/wsl_build_g7615av5.sh` | `firmware/` | **传统两阶段过渡 `initramfs.itb`** |
 
 ```bash
 # Linux 原生（以 root 安装依赖，内部自动切换普通用户编译）
 sudo bash scripts/wsl_build_g7615av5_full.sh   # 高大全版 / 主光猫（无 iStore，含 BootWeb 支持）→ firmware/
-sudo bash scripts/wsl_build_g7615av5_honk.sh   # Honk 精简加固版 / 主光猫（内建 BTF + honk + Tailscale + Vantage）→ firmware/honk/
+sudo bash scripts/wsl_build_g7615av5_honk.sh   # Honk 精简加固版 / 主光猫（内建 BTF + honk + Vantage）→ firmware/honk/
 sudo bash scripts/wsl_build_g7615av5_lite.sh   # Lite 版 / 从光猫                                                → firmware/lite/
 sudo bash scripts/wsl_build_g7615av5.sh        # 传统过渡 initramfs.itb                                         → firmware/
 ```
@@ -70,11 +70,11 @@ wsl -u root -- bash scripts/wsl_build_g7615av5.sh
 
 也可以在 GitHub Actions 手动触发 **`Build ZWRT G7615AV5 (Honk Hardened)`** 工作流（[`build-zwrt-g7615av5-honk.yml`](../.github/workflows/build-zwrt-g7615av5-honk.yml)）在云端构建。
 
-> 可用环境变量：`ZWRT_SRC`（使用本地源码树）、`BUILD_DIR`、`BUILD_USER`、`JOBS`、`SKIP_DEPS=1`，以及 Honk 配方专属的 `HONK_GIT_TAG`（默认 `v0.1.0-beta.8`）、`HONK_VERSION`（默认 `0.1.0_beta8`）、`HONK_PREBUILT`（默认 `1` 使用官方 musl 预编译包）、`HONK_PREBUILT_VARIANT`（默认 `stock-full` 系统分配器，压低 512 MiB 光猫 RSS 峰值；追求更高吞吐可设为 `full` 使用 `jemalloc`）、`TAILSCALE_PREBUILT`、`TAILSCALE_VERSION`、`VANTAGE_REF`、`HONK_PKGS_SRC`、`HONK_SRC_LOCAL`、`VANTAGE_SRC`（详见 [`scripts/wsl_build_common.sh`](../scripts/wsl_build_common.sh)）。
+> 可用环境变量：`ZWRT_SRC`（使用本地源码树）、`BUILD_DIR`、`BUILD_USER`、`JOBS`、`SKIP_DEPS=1`，以及 Honk 配方专属的 `HONK_GIT_TAG`（默认 `v0.1.0-beta.8`）、`HONK_VERSION`（默认 `0.1.0_beta8`）、`HONK_PREBUILT`（默认 `1` 使用官方 musl 预编译包）、`HONK_PREBUILT_VARIANT`（默认 `stock-full` 系统分配器，压低 512 MiB 光猫 RSS 峰值；追求更高吞吐可设为 `full` 使用 `jemalloc`）、`VANTAGE_REF`、`HONK_PKGS_SRC`、`HONK_SRC_LOCAL`、`VANTAGE_SRC`（详见 [`scripts/wsl_build_common.sh`](../scripts/wsl_build_common.sh)）。
 
 ---
 
-## 三、`honk` + `Tailscale` 精简加固版部署与排查要点
+## 三、`honk` 精简加固版部署与排查要点
 
 1. **建议全新配置刷入并核验攻击面**：
    - 从 Full 切换到 Honk 精简加固版时，建议在 LuCI「系统 → 备份/升级」**取消勾选保留配置**（避免原 `prism` / `flowproxy` / `samba4` / `openvpn` 等残留 UCI 与防火墙规则干扰），随后按 [刷后配置、光猫迁移与排障](post-flash-migration.md) 恢复宽带参数。
@@ -92,8 +92,5 @@ wsl -u root -- bash scripts/wsl_build_g7615av5.sh
      /etc/init.d/honk start
      ```
    - 默认保持上游配置，在 LAN 内通过浏览器访问 `http://<路由器LAN-IP>:9527/` 打开 `doona` 面板（需使用 IP 地址，不能使用主机名；WAN 侧由 `fw4` 默认阻断）。
-3. **与 `Tailscale` 共存**：
-   - `Tailscale` 通过 ZWRT 的 `kmod-npu-tun` 运行，Vantage 仪表盘内置只读 `Tailscale` 磁贴展示节点与子网状态。
-   - 建议在 `honk` 规则中为 `tailscaled` 进程与 `100.64.0.0/10` 网段显式保留直连（例如 `pname(tailscaled) -> direct(must)` 与 `dip(100.64.0.0/10) -> direct`），防止 Tailscale 控制面或组网流量被透明代理劫持。
-4. **与 ZTE NPU 硬件流表卸载（`kmod-zte-fnoffload`）交互**：
+3. **与 ZTE NPU 硬件流表卸载（`kmod-zte-fnoffload`）交互**：
    - 已被 NPU 硬件流表接管的连接会绕过 Linux TC eBPF 钩子；若发现部分分流规则未命中或流量统计缺失，请在 LuCI「网络 → 防火墙」检查硬件流表卸载开关并结合实测按需调整。

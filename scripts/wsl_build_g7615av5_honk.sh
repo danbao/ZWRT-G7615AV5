@@ -2,7 +2,7 @@
 # Build ZWRT for ZTE ZXHN G7615AV5 from source: Hardened Honk edition.
 # Reduced attack surface (strips Samba4, vsftpd, CIFS, UPnP, OpenVPN, Prism,
 # FlowProxy, Lumen, FileTransfer, WinBox, DDNS, WOL, Ramfree, zte-audit) while
-# enabling kernel BTF, built-in honk (with embedded doona UI), Tailscale,
+# enabling kernel BTF, built-in honk (with embedded doona UI),
 # Vantage theme/dashboard (+ Argon), IPTV, Diskman (ext4/exfat/ntfs3/vfat),
 # vlmcsd, BBR, HTTPS LuCI and common CLI tools.
 #
@@ -34,7 +34,7 @@ build_honk() {
     git clone --depth 1 --branch "$VANTAGE_REF" "$VANTAGE_REPO" "$tmp_vantage"
     vantage_dir="$tmp_vantage"
   fi
-  for pkg in luci-theme-vantage luci-app-vantage luci-app-vantage-tailscale; do
+  for pkg in luci-theme-vantage luci-app-vantage; do
     [ -d "$vantage_dir/$pkg" ] || zwrt_die "Missing $pkg in $vantage_dir"
     cp -a "$vantage_dir/$pkg" "$BUILD_DIR/package/vantage/$pkg"
   done
@@ -154,13 +154,10 @@ PYHONK
   zwrt_reset_feeds_worktree
   ./scripts/feeds update -a
   zwrt_trim_unused_feed_subpackages
-  if [ "${TAILSCALE_PREBUILT:-1}" = "1" ]; then
-    zwrt_patch_tailscale_prebuilt
-  fi
   ./scripts/feeds update -i packages
   ./scripts/feeds install -a
 
-  echo "[*] Configuring zte_g7615av5 Hardened Honk edition (builtin BTF, honk, Tailscale, Vantage)"
+  echo "[*] Configuring zte_g7615av5 Hardened Honk edition (builtin BTF, honk, Vantage)"
   cat > .config <<'EOC'
 CONFIG_TARGET_zte=y
 CONFIG_TARGET_zte_zx279133=y
@@ -200,16 +197,9 @@ CONFIG_PACKAGE_luci-theme-vantage=y
 CONFIG_PACKAGE_luci-i18n-vantage-theme-zh-cn=y
 CONFIG_PACKAGE_luci-app-vantage=y
 CONFIG_PACKAGE_luci-i18n-vantage-zh-cn=y
-CONFIG_PACKAGE_luci-app-vantage-tailscale=y
-CONFIG_PACKAGE_luci-i18n-vantage-tailscale-zh-cn=y
 CONFIG_PACKAGE_luci-theme-argon=y
 CONFIG_PACKAGE_luci-app-argon-config=y
 CONFIG_PACKAGE_luci-i18n-argon-config-zh-cn=y
-
-# Tailscale VPN (do NOT select kmod-tun; ZWRT kmod-npu-tun PROVIDES kmod-tun)
-CONFIG_PACKAGE_tailscale=y
-CONFIG_PACKAGE_luci-app-tailscale-community=y
-CONFIG_PACKAGE_luci-i18n-tailscale-community-zh-cn=y
 
 # Retained ZWRT router services
 CONFIG_PACKAGE_luci-app-zte-iptv=y

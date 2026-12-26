@@ -28,8 +28,6 @@
 #   HONK_VERSION          honk apk version (default 0.1.0_beta8)
 #   HONK_PREBUILT         1 = use official aarch64-musl honk-core release binary (default: 1)
 #   HONK_PREBUILT_VARIANT stock-full (stock malloc, default) or full (jemalloc)
-#   TAILSCALE_PREBUILT    1 = use official arm64 static Tailscale binaries (default: 1)
-#   TAILSCALE_VERSION     override prebuilt Tailscale version (default: match feeds/packages)
 #   VANTAGE_REPO          anothaDev/luci-theme-vantage URL
 #   VANTAGE_REF           luci-theme-vantage git ref (default v1.3.9)
 #   VANTAGE_SRC           local checkout of luci-theme-vantage (optional)
@@ -53,8 +51,6 @@ HONK_GIT_TAG="${HONK_GIT_TAG:-v0.1.0-beta.8}"
 HONK_VERSION="${HONK_VERSION:-0.1.0_beta8}"
 HONK_PREBUILT="${HONK_PREBUILT:-1}"
 HONK_PREBUILT_VARIANT="${HONK_PREBUILT_VARIANT:-stock-full}"
-TAILSCALE_PREBUILT="${TAILSCALE_PREBUILT:-1}"
-TAILSCALE_VERSION="${TAILSCALE_VERSION:-}"
 VANTAGE_REPO="${VANTAGE_REPO:-https://github.com/anothaDev/luci-theme-vantage.git}"
 VANTAGE_REF="${VANTAGE_REF:-v1.3.9}"
 VANTAGE_SRC="${VANTAGE_SRC:-}"
@@ -64,7 +60,7 @@ ZWRT_MARKER=".git/zwrt-g7615av5-build"
 ZWRT_OUT_SUBDIR="bin/targets/zte/zx279133"
 export REPO_DIR ZWRT_REPO ZWRT_BRANCH ZWRT_SRC WINBOX_REPO WINBOX_SRC \
   HONK_PKGS_REPO HONK_PKGS_SRC HONK_REPO HONK_SRC_LOCAL HONK_GIT_TAG HONK_VERSION \
-  HONK_PREBUILT HONK_PREBUILT_VARIANT TAILSCALE_PREBUILT TAILSCALE_VERSION \
+  HONK_PREBUILT HONK_PREBUILT_VARIANT \
   VANTAGE_REPO VANTAGE_REF VANTAGE_SRC JOBS ZWRT_MARKER ZWRT_OUT_SUBDIR
 
 # Core OpenWrt/ZWRT build dependencies (installed with --no-install-recommends to avoid
@@ -191,7 +187,6 @@ zwrt_as_builder() {
     "HONK_REPO=$HONK_REPO" "HONK_SRC_LOCAL=$HONK_SRC_LOCAL"
     "HONK_GIT_TAG=$HONK_GIT_TAG" "HONK_VERSION=$HONK_VERSION"
     "HONK_PREBUILT=$HONK_PREBUILT" "HONK_PREBUILT_VARIANT=$HONK_PREBUILT_VARIANT"
-    "TAILSCALE_PREBUILT=$TAILSCALE_PREBUILT" "TAILSCALE_VERSION=$TAILSCALE_VERSION"
     "VANTAGE_REPO=$VANTAGE_REPO" "VANTAGE_REF=$VANTAGE_REF" "VANTAGE_SRC=$VANTAGE_SRC"
     "ZWRT_BRANCH=$ZWRT_BRANCH" "ZWRT_MARKER=$ZWRT_MARKER" "ZWRT_OUT_SUBDIR=$ZWRT_OUT_SUBDIR"
   )
@@ -417,97 +412,6 @@ if p.is_file():
         p.write_text(s, encoding="utf-8")
         print("  [+] Trimmed smartd-mail from", p)
 PYTRIM
-}
-
-# Rewrite feeds/packages/net/tailscale/Makefile to package official prebuilt static arm64
-# Tailscale binaries from pkgs.tailscale.com instead of building Go (5-stage bootstrap) +
-# tailscale from source. Keeps upstream tailscale.init, tailscale.conf, DEPENDS, and PROVIDES.
-zwrt_patch_tailscale_prebuilt() {
-  local mk="feeds/packages/net/tailscale/Makefile"
-  [ -f "$mk" ] || zwrt_die "Missing $mk"
-  [ -f "feeds/packages/net/tailscale/files/tailscale.init" ] || zwrt_die "Missing tailscale.init"
-  [ -f "feeds/packages/net/tailscale/files/tailscale.conf" ] || zwrt_die "Missing tailscale.conf"
-
-  local ver rel sha url
-  ver="${TAILSCALE_VERSION:-$(sed -n 's/^PKG_VERSION:=//p' "$mk" | head -n 1)}"
-  rel="$(sed -n 's/^PKG_RELEASE:=//p' "$mk" | head -n 1)"
-  rel="${rel:-1}"
-  [ -n "$ver" ] || zwrt_die "Failed to determine Tailscale version from $mk"
-
-  url="https://pkgs.tailscale.com/stable/tailscale_${ver}_arm64.tgz"
-  echo "[*] Fetching SHA-256 for official prebuilt Tailscale v${ver} (arm64)"
-  sha="$(curl -fsSL --retry 3 "${url}.sha256" | awk '{print $1}' | tr -d '\r\n')"
-  if ! printf '%s' "$sha" | grep -Eq '^[0-9a-fA-F]{64}$'; then
-    zwrt_die "Invalid SHA-256 from ${url}.sha256: '$sha'"
-  fi
-  echo "[+] Prebuilt Tailscale v${ver} arm64 SHA-256: ${sha}"
-
-  cat > "$mk" <<EOF
-include \$(TOPDIR)/rules.mk
-
-PKG_NAME:=tailscale
-PKG_VERSION:=${ver}
-PKG_RELEASE:=${rel}
-
-PKG_SOURCE:=tailscale_\$(PKG_VERSION)_arm64.tgz
-PKG_SOURCE_URL:=https://pkgs.tailscale.com/stable
-PKG_HASH:=${sha}
-
-PKG_LICENSE:=BSD-3-Clause
-PKG_CPE_ID:=cpe:/a:tailscale:tailscale
-PKG_BUILD_DIR:=\$(BUILD_DIR)/tailscale-\$(PKG_VERSION)
-
-include \$(INCLUDE_DIR)/package.mk
-
-# sstrip corrupts Go ELF section headers; mirror golang-package.mk.
-ifneq (\$(CONFIG_USE_SSTRIP),)
-  STRIP:=\$(TARGET_CROSS)strip --strip-all
-endif
-
-define Package/tailscale
-  SECTION:=net
-  CATEGORY:=Network
-  SUBMENU:=VPN
-  TITLE:=Zero config VPN (official prebuilt arm64 static binaries)
-  URL:=https://tailscale.com
-  DEPENDS:=@aarch64 +ca-bundle +kmod-tun
-  PROVIDES:=tailscaled
-endef
-
-define Package/tailscale/description
-  It creates a secure network between your servers, computers,
-  and cloud instances. Even when separated by firewalls or subnets.
-endef
-
-define Package/tailscale/conffiles
-/etc/config/tailscale
-/etc/tailscale/
-endef
-
-define Build/Prepare
-	mkdir -p \$(PKG_BUILD_DIR)
-	tar -xzf \$(DL_DIR)/\$(PKG_SOURCE) --strip-components=1 -C \$(PKG_BUILD_DIR)
-endef
-
-define Build/Configure
-endef
-
-define Build/Compile
-	\$(TARGET_CROSS)readelf -h \$(PKG_BUILD_DIR)/tailscaled | grep -q 'AArch64'
-	\$(TARGET_CROSS)readelf -h \$(PKG_BUILD_DIR)/tailscale | grep -q 'AArch64'
-endef
-
-define Package/tailscale/install
-	\$(INSTALL_DIR) \$(1)/usr/sbin \$(1)/etc/init.d \$(1)/etc/config
-	\$(INSTALL_BIN) \$(PKG_BUILD_DIR)/tailscaled \$(1)/usr/sbin/tailscaled
-	\$(INSTALL_BIN) \$(PKG_BUILD_DIR)/tailscale \$(1)/usr/sbin/tailscale
-	\$(INSTALL_BIN) ./files/tailscale.init \$(1)/etc/init.d/tailscale
-	\$(INSTALL_DATA) ./files/tailscale.conf \$(1)/etc/config/tailscale
-endef
-
-\$(eval \$(call BuildPackage,tailscale))
-EOF
-  rm -rf "$BUILD_DIR"/bin/packages/*/*/tailscale*.apk "$BUILD_DIR"/build_dir/target-*/tailscale-*
 }
 
 # Install the pinned Rust stable + nightly eBPF toolchains and bpf-linker for honk.
