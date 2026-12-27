@@ -294,12 +294,9 @@ EOF
 
 # --- shared by the Full and Lite editions, run as BUILD_USER inside BUILD_DIR ---------
 
-# Upstream CVE updates and packaging fixes. Our own source changes (FTTR master/slave and
+# Packaging fixes. Security updates and our own source changes (FTTR master/slave and
 # the rest) are part of vhu231/ZWRT-Mod, so nothing is patched in for them here.
 zwrt_patch_tree() {
-  echo "[*] Applying upstream CVE package updates (busybox 1.38.0, dropbear >=2026.94, procd 2026-06-17, ppp 2.5.3, ethtool 7.1)"
-  bash "$REPO_DIR/scripts/apply_upstream_cve_updates.sh" "$BUILD_DIR"
-
   echo "[*] Ensuring Linux 7.3.x kmod-fs-netfs / kmod-fs-cifs packaging"
   python3 - <<'PYFS'
 from pathlib import Path
@@ -481,6 +478,7 @@ zwrt_ensure_honk_rust_toolchain() {
 # Build the sysupgrade image for the .config in place.
 zwrt_make_image() {
   make defconfig
+  zwrt_security_check
   rm -f "$ZWRT_OUT_SUBDIR"/*g7615av5*
 
   echo "[*] Downloading sources & building (-j$JOBS)"
@@ -520,6 +518,16 @@ zwrt_finish_collect() {  # $1 = subdir (or . for flat firmware/)
     chown --reference="$REPO_DIR" "$out" "$out"/* 2>/dev/null || true
   fi
   ls -lh "$out"
+}
+
+# Known holes in the selected packages and in the kernel stop the build (Alpine and Debian
+# data, kernel.org). ZWRT_SECURITY_CHECK=warn only prints them.
+zwrt_security_check() {
+  if [ -f "$BUILD_DIR/scripts/zwrt-security-check.py" ]; then
+    (cd "$BUILD_DIR" && python3 scripts/zwrt-security-check.py --report tmp/security-check.txt)
+  else
+    echo "[!] This ZWRT source has no security check; use a newer vhu231/ZWRT-Mod" >&2
+  fi
 }
 
 # Common entry point: zwrt_main <log name> <builder function> <collect function>

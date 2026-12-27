@@ -127,6 +127,7 @@ jobs:
           CONFIG_CCACHE=y
           EOF
           make defconfig
+          python3 scripts/zwrt-security-check.py --report tmp/security-check.txt
           make download -j"$(nproc)"
           bash ../toolkit/scripts/apply_bootweb_support.sh .
           if compgen -G "staging_dir/toolchain-*/bin/*-gcc" >/dev/null; then
@@ -140,9 +141,6 @@ jobs:
       - name: Build Stage 2 - Full edition (no iStore, reusing toolchain/kernel)
         run: |
           cd zwrt
-
-          # Apply upstream CVE package updates (busybox 1.38.0, dropbear >=2026.94, procd 2026-06-17, ppp 2.5.3, ethtool 7.1)
-          bash ../toolkit/scripts/apply_upstream_cve_updates.sh .
 
           # Fix Linux 7.3.x kmod-fs-netfs / kmod-fs-cifs packaging if needed
           python3 - <<'PY'
@@ -294,6 +292,7 @@ jobs:
           EOF
 
           make defconfig
+          python3 scripts/zwrt-security-check.py --report tmp/security-check.txt
           rm -f bin/targets/zte/zx279133/*g7615av5*squashfs* bin/targets/zte/zx279133/*g7615av5*.manifest
           make download -j"$(nproc)"
           bash ../toolkit/scripts/apply_bootweb_support.sh --with-userland .

@@ -76,6 +76,8 @@ WBEOF
   rm -rf build_dir/target-*/luci-app-openvpn-server*
 
   ./scripts/feeds update -i luci
+  # Links of an older run would shadow the packages that moved into the core tree
+  rm -rf package/feeds
   ./scripts/feeds install -a
 
   echo "[*] Configuring zte_g7615av5 Full (no iStore, 1 MiB SquashFS block size)"
