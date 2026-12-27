@@ -15,6 +15,8 @@ build_transit() {
 
   echo "[*] Updating & installing feeds"
   ./scripts/feeds update -a
+  # Links of an older run would shadow the packages that moved into the core tree
+  rm -rf package/feeds
   ./scripts/feeds install -a
 
   echo "[*] Configuring zte_g7615av5 compact transit initramfs"
@@ -27,6 +29,7 @@ CONFIG_DEVEL=y
 CONFIG_CCACHE=y
 EOF
   make defconfig
+  zwrt_security_check
   make tools/missing-macros/clean
   rm -f "$ZWRT_OUT_SUBDIR"/*g7615av5*
 
