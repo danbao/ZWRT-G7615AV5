@@ -24,12 +24,12 @@
 ### 2. 光衰
 两台直接用短光纤对接时光太强：实测从光猫收光约 `-6 dBm`，超过 GPON B+ 的过载上限 `-8 dBm`。建议每跳主从之间总衰减 **13～15 dB**（1:8 分光器，或加 10 dB 固定衰减器，使收光落在 `-13 ~ -20 dBm` 最佳区间）。从光猫的收发光可在主光猫 Mesh 拓扑 / 节点卡片、FTTR 概览页与 `ubus call zte.fttr status` 中查看（已自动隐藏无效的 `-40 dBm` 占位值），偏强或弱光时给出分级提示。
 
-### 3. 当前版本（`v2026.12.27-68b3ef6949`）与上游同步说明
-本仓库当前固件 **`v2026.12.27-68b3ef6949`** 直接基于 **[vhu231/ZWRT-Mod](https://github.com/vhu231/ZWRT-Mod)** `next@68b3ef6949` 构建，已合入上游 `fxfall/ZWRT@b3bbdd69ff`（**Linux `7.3.11`**）：
+### 3. 当前版本（`v2026.12.28-9ec01a2c8a`）与上游同步说明
+本仓库当前固件 **`v2026.12.28-9ec01a2c8a`** 直接基于 **[vhu231/ZWRT-Mod](https://github.com/vhu231/ZWRT-Mod)** `next@9ec01a2c8a` 构建，已合入上游 `fxfall/ZWRT@c5764c3e84`（**Linux `7.3.11`**）：
 - **安全升级与构建门禁**：修复 `ppp` 认证前缓冲区溢出（`2.5.5`，CVE-2026-85495）、`mt76`/`mac80211` 28 个 CVE、`hostapd` 7 个 CVE、`samba4 4.24.11`（CVE-2026-125632 等）、`busybox 1.38.0-r9` + 11 项安全补丁、LuCI 防火墙/系统 XSS 与越权，以及内核/基础库升级；移除旧 `apply_upstream_cve_updates.sh` 并在 `make defconfig` 后内置 `scripts/zwrt-security-check.py` 漏洞门禁。
 - **Mesh 全面切换至 `zmesh`**：`zte-meshd` / `luci-app-zte-mesh` 替换为 `zmeshd` / `zmesh-agent` / `luci-app-zmesh`，原厂中兴从光猫 RoomPON 管理并入 `zmeshd`（页面迁至「Mesh 网络 → 原厂从光猫」）；支持光纤/网线入网（网线节点需主光猫界面点「允许加入」或打开配对窗口）、访客 Wi-Fi 独立隔离、封禁设备跨节点同步、主光猫下发/展示从光猫射频参数与可选无线回程（默认关）。
 - **核心新增与修复**：新增 G7615AV5 过热保护（`85 °C` 降频、`125 °C` 关机）、NPU `750/800 MHz` 稳定性修复、硬件转发队列满回退 CPU、Wi-Fi 收包默认关闭线程模式、精准阻断无 SQM 生效、Fullcone 连接跟踪助手恢复、IPTV 机顶盒 DNS 不再被劫持且硬件组播表扩至 256 条，以及此前合入的硬件 SQM v6.1、IPTV 双 VLAN、OLT 重启自重注册与 `middle` 只读保护。
-- **历史版本更新日志、实机验收与已知风险**：完整明细自 `v2026.12.23` 起统一维护于 [`changelog/`](../changelog/README.md)（最新版：[`changelog/v2026.12.27-68b3ef6949.md`](../changelog/v2026.12.27-68b3ef6949.md)）。
+- **历史版本更新日志、实机验收与已知风险**：完整明细自 `v2026.12.23` 起统一维护于 [`changelog/`](../changelog/README.md)（最新版：[`changelog/v2026.12.28-9ec01a2c8a.md`](../changelog/v2026.12.28-9ec01a2c8a.md)）。
 
 > ⚠️ **升级提醒**：从 `v2026.12.21-86eb748cca` 或更早版本升级时，请**先逐台升级全部 Lite 从光猫，再升级主光猫**，并**建议取消勾选保留配置（`sysupgrade -n`）**后重新设置（`v2026.12.19-0f16238734` 及更早的 Lite 必须不保留配置）。
 
