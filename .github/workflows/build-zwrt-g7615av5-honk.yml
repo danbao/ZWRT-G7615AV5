@@ -288,6 +288,7 @@ jobs:
 
           REQUIRED_PKGS=(
             honk
+            honk-geodata
             luci-app-honk
             luci-lib-daeuniverse
             vmlinux-btf-builtin

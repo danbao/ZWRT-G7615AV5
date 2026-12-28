@@ -53,7 +53,7 @@ build_honk() {
     git clone --depth 1 "$HONK_PKGS_REPO" "$tmp_honk_pkgs"
     honk_pkgs_dir="$tmp_honk_pkgs"
   fi
-  for pkg in honk luci-app-honk luci-lib-daeuniverse vmlinux-btf-builtin; do
+  for pkg in honk honk-geodata luci-app-honk luci-lib-daeuniverse vmlinux-btf-builtin; do
     [ -d "$honk_pkgs_dir/$pkg" ] || zwrt_die "Missing $pkg in $honk_pkgs_dir"
     cp -a "$honk_pkgs_dir/$pkg" "$BUILD_DIR/package/daeuniverse/$pkg"
   done
@@ -180,6 +180,7 @@ CONFIG_KERNEL_MODULE_ALLOW_BTF_MISMATCH=y
 # honk eBPF transparent proxy (with embedded doona UI) & dependencies
 CONFIG_PACKAGE_vmlinux-btf-builtin=y
 CONFIG_PACKAGE_honk=y
+CONFIG_PACKAGE_honk-geodata=y
 CONFIG_PACKAGE_luci-app-honk=y
 CONFIG_PACKAGE_luci-lib-daeuniverse=y
 CONFIG_PACKAGE_luci-i18n-daeuniverse-zh-cn=y
