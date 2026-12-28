@@ -320,6 +320,36 @@ PYFS
     install -m 0644 "$REPO_DIR"/patches/mac80211/*.patch package/kernel/mac80211/patches/build/
   fi
 
+  # apk-tools: ZWRT-Mod fetches the GitLab release archive (-/archive/v3.0.10), which
+  # gitlab.alpinelinux.org answers with HTTP 418 for CI runners, and no OpenWrt/ImmortalWrt
+  # mirror carries that tarball. Switch to the official OpenWrt recipe (git snapshot
+  # 3.0.10_git20261208, mirrored on sources.cdn.openwrt.org) with its matching patch set
+  # (sources moved to libapk/). The wget URL backend and openssl default variant stay.
+  if grep -q '^PKG_SOURCE_URL:=https://gitlab.alpinelinux.org/alpine/apk-tools/-/archive/' package/system/apk/Makefile 2>/dev/null; then
+    echo "[*] Aligning package/system/apk with the official OpenWrt git recipe (3.0.10_git20261208)"
+    python3 - <<'PYAPK'
+import re
+from pathlib import Path
+p = Path("package/system/apk/Makefile")
+s = p.read_text()
+head = (
+    "PKG_NAME:=apk\n"
+    "PKG_RELEASE:=1\n\n"
+    "PKG_SOURCE_URL=https://gitlab.alpinelinux.org/alpine/apk-tools.git\n"
+    "PKG_SOURCE_PROTO:=git\n"
+    "PKG_SOURCE_VERSION:=ad83904cb7ce27acf3e132846026e6d148f32727\n"
+    "PKG_MIRROR_HASH:=2c87d8a5216ed6b1c3f896b51c1c95a6d8893e0455d4dcc53e0b8e2b67a9855d\n\n"
+    "PKG_VERSION:=3.0.10_git20261208\n\n"
+)
+s, n = re.subn(r"(?ms)^PKG_NAME:=apk\n.*?(?=^PKG_MAINTAINER:=)", head, s, count=1)
+if n != 1:
+    raise SystemExit("Failed to rewrite apk source header")
+p.write_text(s)
+PYAPK
+    rm -f package/system/apk/patches/*.patch
+    install -m 0644 "$REPO_DIR"/patches/apk/*.patch package/system/apk/patches/
+  fi
+
   # OpenWrt's rules.mk sets CCACHE_NOCOMPRESS:=true, which causes uncompressed DWARF -g
   # objects (KERNEL_DEBUG_INFO_BTF) to thrash the ccache size limit (~1k+ evictions/build).
   # Let ccache 4.x use its default zstd compression (~3.5-4x smaller on disk).
