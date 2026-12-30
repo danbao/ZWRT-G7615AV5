@@ -368,7 +368,7 @@ def diagnose_bootweb_timeout(host: str, bind_ip: str = "", wait: float = 120.0):
     late, otherwise prints what was found and returns the page class."""
     print("\n[!] 等待 BootWeb 超时。可能是以下两种情况之一：")
     print("    A. BootWeb 已经启动，但网口初始化失败，卡在恢复台里（电脑连不上，只能断电恢复）；")
-    print("    B. BootWeb 没有执行（或执行后立即返回），U-Boot 回落到原厂启动链，原厂系统正在启动。")
+    print("    B. BootWeb 没有执行，或者没读到「进恢复台」标记，原厂系统正在启动。")
     print(f"[*] 先不要断电。继续探测 {host} 最多 {int(wait)} 秒，判断是哪一种...")
     deadline = time.time() + wait
     last_class, last_page = "none", None
@@ -381,7 +381,9 @@ def diagnose_bootweb_timeout(host: str, bind_ip: str = "", wait: float = 120.0):
         cls = classify_web_page(page)
         if cls == "stock":
             print("\n[结论] BootWeb 没接管，原厂已启动。")
-            print(f"       http://{host}/ 返回的是原厂登录页：U-Boot 执行 BootWeb 失败后回落到了原厂系统（情况 B）。")
+            print(f"       http://{host}/ 返回的是原厂登录页（情况 B）。")
+            print("       还没刷固件时，BootWeb 的「进恢复台」标记能用 3 次启动，用完就启动原厂；")
+            print("       刚装完就直接进原厂，说明 BootWeb 没有执行，或者没读到这个标记。")
             print("       原厂系统完好（kernel1 只读保留），断电重启也会回到原厂。")
             print("       请不要反复重试 [1]/[2]。请先把本窗口输出（先打码序列号、MAC、Telnet 账号）")
             print("       和上面打印的 BOOT 版本反馈到 issue。")
@@ -410,7 +412,8 @@ def diagnose_bootweb_timeout(host: str, bind_ip: str = "", wait: float = 120.0):
         print("        1. 网线是否插在 LAN2/LAN3/LAN4（不要插 2.5G 口），电脑网卡是否仍是 192.168.1.100/24；")
         print(f"        2. 运行 ping -n 10 {host} 和 arp -a，保存结果；")
         print("        3. 面板上哪些灯常亮、哪些在闪；")
-        print("       然后断电重启，记录重启后是否回到原厂，再把以上信息反馈到 issue。")
+        print("       然后断电重启，等 1 分钟再打开网页。还没刷固件时，前 3 次启动都会进 BootWeb，")
+        print("       所以可能要断电重启 3 次才会回到原厂。请把每次重启的结果和以上信息一起反馈到 issue。")
     return last_class
 
 
@@ -513,9 +516,13 @@ def backup_via_bootweb_http(host: str, info: dict, out_root: Path, bind_ip: str 
         fname = f"mtd{idx}_{name}.bin"
         t0 = time.time()
         print(f"[*] Downloading mtd{idx} ({name}, {exp_sz / 1048576:.2f} MiB)...")
-        code, _, data = bootweb_http_request(host, "GET", f"/api/backup?mtd={idx}", timeout=180.0, bind_ip=bind_ip)
-        if code != 200 or len(data) != exp_sz:
-            raise RuntimeError(f"BootWeb HTTP backup failed for mtd{idx} ({name}): HTTP {code}, got {len(data)} / {exp_sz} bytes")
+        code, hdrs, data = bootweb_http_request(host, "GET", f"/api/backup?mtd={idx}", timeout=180.0, bind_ip=bind_ip)
+        # BootWeb leaves bad blocks out, so the file may be shorter than the partition by whole blocks.
+        part_sz, exp_sz = exp_sz, int(hdrs.get("content-length") or 0)
+        if code != 200 or len(data) != exp_sz or not 0 < exp_sz <= part_sz or (part_sz - exp_sz) % ERASE_SIZE:
+            raise RuntimeError(f"BootWeb HTTP backup failed for mtd{idx} ({name}): HTTP {code}, got {len(data)} / {part_sz} bytes")
+        if exp_sz != part_sz:
+            print(f"    [i] {(part_sz - exp_sz) // ERASE_SIZE} bad block(s) left out")
         out_path = backup_dir / fname
         out_path.write_bytes(data)
         digest = hashlib.sha256(data).hexdigest()
