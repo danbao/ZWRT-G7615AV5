@@ -4,6 +4,7 @@
 
 | 更新日志 | 固件 |
 | :--- | :--- |
+| [v2026.12.30-b7d4bcac3d](https://github.com/vhu231/ZWRT-Mod/blob/next/changelog/v2026.12.30-b7d4bcac3d.md)（测试版） | [下载](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.30-b7d4bcac3d) |
 | [v2026.12.30-a104c1a9a0](https://github.com/vhu231/ZWRT-Mod/blob/next/changelog/v2026.12.30-a104c1a9a0.md)（测试版） | [下载](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.30-a104c1a9a0) |
 | [v2026.12.30-be86e0b9d7](https://github.com/vhu231/ZWRT-Mod/blob/next/changelog/v2026.12.30-be86e0b9d7.md)（测试版） | [下载](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.30-be86e0b9d7) |
 | [v2026.12.30-c6aaa8b43c](https://github.com/vhu231/ZWRT-Mod/blob/next/changelog/v2026.12.30-c6aaa8b43c.md)（测试版） | [下载](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.30-c6aaa8b43c) |

@@ -2,7 +2,7 @@
 
 基于 [fxfall/ZWRT](https://github.com/fxfall/ZWRT) 与 [vhu231/ZWRT-Mod](https://github.com/vhu231/ZWRT-Mod)（ImmortalWrt `25.12-SNAPSHOT` + **Linux 7.3.11** + **ZFP V4.0 全栈硬件加速**），面向 **中国移动 ZTE ZXHN G7615AV5（Combo PON / FTTR 主从网关，vid=104，256 MiB SPI-NAND）** 打造的**跨平台（Linux / macOS / Windows）免拆自动化全分区备份与刷机套件**（另附实验性的 `ZTE-BootWeb` 网页版 U-Boot 恢复台）。
 
-> 📦 **固件与仓库说明**：上游源码与新固件发布见 **[vhu231/ZWRT-Mod](https://github.com/vhu231/ZWRT-Mod/releases)** 与 **[vhu231/ZWRT-G7615AV5](https://github.com/vhu231/ZWRT-G7615AV5)**；本仓库内置经过校验的 `Full`（高大全无 iStore）与 `Lite`（FTTR 从光猫）预编译固件（当前同步至 **`v2026.12.29-2d7fe85ee1`**，各版更新日志与实测见 [`changelog/`](changelog/README.md)；上游另提供 12/30 测试版 [`v2026.12.30-a104c1a9a0`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.30-a104c1a9a0)）及全套免拆工具。
+> 📦 **固件与仓库说明**：上游源码与新固件发布见 **[vhu231/ZWRT-Mod](https://github.com/vhu231/ZWRT-Mod/releases)** 与 **[vhu231/ZWRT-G7615AV5](https://github.com/vhu231/ZWRT-G7615AV5)**；本仓库内置经过校验的 `Full`（高大全无 iStore）与 `Lite`（FTTR 从光猫）预编译固件（当前同步至 **`v2026.12.29-2d7fe85ee1`**，各版更新日志与实测见 [`changelog/`](changelog/README.md)；上游另提供 12/30 测试版 [`v2026.12.30-b7d4bcac3d`](https://github.com/vhu231/ZWRT-G7615AV5/releases/tag/v2026.12.30-b7d4bcac3d)）及全套免拆工具。
 
 > ⚠️ **仅限 ZTE ZXHN G7615AV5（`vid=104`，原厂 `kernel1/2` 各 48 MiB）使用！严禁跨机型刷写！**
 
@@ -67,6 +67,7 @@
 ### 3. 刷完之后
 - 管理地址：`http://192.168.1.1/`（用户名 `root`，默认无密码）。
 - 若要作为主光猫替换运营商光猫接入宽带，请继续阅读 [docs/post-flash-migration.md](docs/post-flash-migration.md)（包含 GPON 参数迁移、关闭默认 DNS 劫持及 PPPoE 排障）。
+- 回原厂或核验本机备份前，可先在电脑上离线运行 [`scripts/check_stock_backup.py`](scripts/check_stock_backup.py)（支持 `--layout` 查看 128 KiB 块与 UBI 卷表统计）核对原始 `SHA256SUMS.txt` 清单与原厂分区格式，再按 [docs/bootweb-and-recovery.md](docs/bootweb-and-recovery.md) 操作；BootWeb 还原脚本 [`scripts/restore_stock_bootweb.py`](scripts/restore_stock_bootweb.py) 会在联网前强制校验原清单与 UBI 头。
 
 ---
 
@@ -77,6 +78,13 @@
 | **2024.09** | `V3.0.6P3N3` / `V3.0.6P2N8` | `zteOnu` V3（80 端口） | ✅ **完全兼容**：`zwrt-ppu-selftest --quick` `9/9 PASS`，自动避让 `mtd8` 出厂坏块 |
 | **2025.03** | `V3.0.6P3N4` / `V3.0.6P3N4` | `zteOnu` V3（80 端口 / 含 Linux ARM64 跳板机实测） | ✅ **完全兼容**：`zwrt-ppu-selftest --quick` `9/9 PASS`，2.5G 口热插拔与双频 Wi-Fi 正常 |
 | **2026 批次** | 未记录 | ❌ `zteOnu` 开不了 Telnet（原厂已封堵，见 [#5](https://github.com/vhu231/ZWRT-G7615AV5/issues/5)） | ⚠️ **未验证**：需先用其他工具或 TTL 串口开启 Telnet，再加 `--telnet-user` / `--telnet-pass` 运行刷机脚本；BootWeb 在这一批上未验证 |
+
+---
+
+## 常用排障脚本
+
+- **USB 3 读盘中断临时切换 USB 2 模式**（[#17](https://github.com/vhu231/ZWRT-G7615AV5/issues/17)）：若 USB 3 接口出现 `HC died`，可将 [`scripts/g7615av5-usb-mode.sh`](scripts/g7615av5-usb-mode.sh) 传至路由器 `/tmp`（操作前须先卸载并拔除该口上的所有设备），执行 `sh /tmp/g7615av5-usb-mode.sh usb2` 临时关闭 SuperSpeed 通道（`restore` 或重启恢复）。
+- **离线校验原厂备份**：在电脑上运行 `python3 scripts/check_stock_backup.py --backup-dir "<备份目录>" [--layout]`，无需连接设备即可核对 `SHA256SUMS.txt` 清单、原厂格式与 UBI 卷表记录。
 
 ---
 
